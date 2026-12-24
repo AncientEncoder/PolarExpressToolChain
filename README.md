@@ -30,6 +30,8 @@ Windows 直接双击 **`start.bat`**（会自动开浏览器）；Linux / macOS 
 - **AI 识图生成**（可选）：填 OpenAI 兼容的 `base_url / sk- key / model`，选一张图
   （信号级算法结构图之类），让视觉模型直接生成节点图。
 - 输入值可设进制（dec / hex / bin）、位宽、有无符号、名称。
+- **撤销/重做**：侧栏按钮或 Ctrl+Z / Ctrl+Y；每次改动自动存 localStorage，刷新不丢。
+- **保存/打开工程文件**：导出 `polar-workflow.json`，也能再读回来。
 
 ### 导入 input 文件：一个文件一个信号，一行一拍
 
@@ -67,6 +69,8 @@ valid/ready/ov_flag 之类的控制信号写进 notes。
 | `s2u` | 转无符号 | `w`, `signed`, `mode`, `signbits` | `mag` 取绝对值 / `trunc` 舍高位（留低 w 位） / `cutsign` 裁符号位（1 或 2 bit） |
 | `ext` | 位宽扩展 | `w`, `signed`, `mode` | `sext` 符号扩展 / `zext` 零扩展 |
 | `add` `sub` `mul` `div` | 加 / 减 / 乘 / 除 | `w`, `signed`, `b` | 两个输入口 `a`、`b`；`b` 没接线时用常数 `b`；除法向零截断 |
+| `and` `or` `xor` | 与 / 或 / 异或 | `w`, `signed`, `b` | 按位运算；两个输入口 `a`、`b`；`b` 没接线时用常数 `b` |
+| `shl` `shr` | 左移 / 逻辑右移 | `w`, `signed`, `sh` | `a << sh` / `a >> sh`（高位补 0） |
 
 端口约定：单输入节点用 `toPort: "in"`，四则运算用 `"a"`（可选 `"b"`）；`from` 是源节点的 OUT。
 

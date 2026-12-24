@@ -97,8 +97,18 @@
     <button onclick="addNode('sub')">＋ 减</button>
     <button onclick="addNode('mul')">＋ 乘</button>
     <button onclick="addNode('div')">＋ 除</button>
+    <button onclick="addNode('and')">＋ 与</button>
+    <button onclick="addNode('or')">＋ 或</button>
+    <button onclick="addNode('xor')">＋ 异或</button>
+    <button onclick="addNode('shl')">＋ 左移</button>
+    <button onclick="addNode('shr')">＋ 右移</button>
     <button onclick="loadDemo()">示例</button>
     <button onclick="clearAll()">清空</button>
+    <button onclick="undo()">↶ 撤销</button>
+    <button onclick="redo()">↷ 重做</button>
+    <button onclick="saveWorkflowFile()">保存工程文件</button>
+    <input type="file" id="wfFile" accept=".json" style="display:none" onchange="onLoadWorkflowFile(event)">
+    <button onclick="document.getElementById('wfFile').click()">打开工程文件</button>
     <input type="file" id="importFile" multiple style="display:none" onchange="onImportFile(event)">
     <button onclick="document.getElementById('importFile').click()">导入 input 文件</button>
     <div class="hint">一个文件一个信号（文件名 = input 名字）<br>一行一拍</div>
@@ -145,11 +155,19 @@ const DEFAULTS = {
   sub:   () => ({ type: 'sub', w: 16, signed: true, b: '0' }),
   mul:   () => ({ type: 'mul', w: 16, signed: true, b: '1' }),
   div:   () => ({ type: 'div', w: 16, signed: true, b: '1' }),
+  and:   () => ({ type: 'and', w: 16, signed: false, b: '0' }),
+  or:    () => ({ type: 'or', w: 16, signed: false, b: '0' }),
+  xor:   () => ({ type: 'xor', w: 16, signed: false, b: '0' }),
+  shl:   () => ({ type: 'shl', w: 16, signed: false, sh: 1 }),
+  shr:   () => ({ type: 'shr', w: 16, signed: false, sh: 1 }),
 }
 const TITLES = { input: '输入值', sat: '饱和 SAT', rnd: '舍入', twos: '补码', slice: '截位', sm: '原码 SM', s2u: '转无符号 S2U', ext: '位宽扩展', add: '加 ADD', sub: '减 SUB', mul: '乘 MUL', div: '除 DIV' }
+const TITLES2 = { and: '与 AND', or: '或 OR', xor: '异或 XOR', shl: '左移 SHL', shr: '逻辑右移 SHR' }
+Object.assign(TITLES, TITLES2)
 const RND_LABEL = { RNE: '就近取偶（五成双）', RNA: '半值远离零', RTZ: '向零截断', RUF: '向 +∞ 舍入', RDF: '向 −∞ 舍入' }
 
 function addNode(type) {
+  pushUndo()
   const i = nodes.length
   const nn = { id: nextId++, x: 40 + (i % 4) * 360, y: 40 + Math.floor(i / 4) * 300, ...DEFAULTS[type]() }
   if (type === 'input' && !nn.name) nn.name = 'in' + nn.id
@@ -157,14 +175,16 @@ function addNode(type) {
   render()
 }
 function removeNode(id) {
+  pushUndo()
   nodes = nodes.filter(n => n.id !== id)
   edges = edges.filter(e => e.from !== id && e.to !== id)
   render()
 }
-function deleteEdge(id) { edges = edges.filter(e => e.id !== id); render() }
-function clearAll() { nodes = []; edges = []; nextId = 1; nextEdge = 1; render() }
+function deleteEdge(id) { pushUndo(); edges = edges.filter(e => e.id !== id); render() }
+function clearAll() { pushUndo(); nodes = []; edges = []; nextId = 1; nextEdge = 1; render() }
 
 function loadDemo() {
+  pushUndo()
   nodes = [
     { id: 1, type: 'input', x: 40, y: 40, w: 24, signed: true, radix: 'dec', name: 'in1', value: '-123456' },
     { id: 2, type: 'rnd', x: 400, y: 40, w: 24, signed: true, shift: 8, mode: 'RNE' },
@@ -181,6 +201,7 @@ function loadDemo() {
 }
 
 function update(id, key, value) {
+  pushUndo()
   const n = nodes.find(n => n.id === id)
   if (n) n[key] = value
   render()
@@ -191,7 +212,7 @@ function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<':
 function portHtml(n) {
   let h = `<div class="port out" data-node="${n.id}" data-port="out">OUT</div>`
   if (n.type === 'input') return h
-  if (n.type === 'add' || n.type === 'sub' || n.type === 'mul' || n.type === 'div') {
+  if (['add','sub','mul','div','and','or','xor'].includes(n.type)) {
     h += `<div class="port in" data-node="${n.id}" data-port="a">A</div>`
     h += `<div class="port in" data-node="${n.id}" data-port="b">B</div>`
   } else {
@@ -261,8 +282,9 @@ async function render() {
       <label>舍入 <select onchange="update(${n.id},'mode',this.value)">${Object.keys(RND_LABEL).map(m => `<option value="${m}" ${n.mode === m ? 'selected' : ''}>${RND_LABEL[m]}</option>`).join('')}</select></label>`
     if (n.type === 'twos') params += `<label><select onchange="update(${n.id},'op',this.value)"><option value="neg" ${n.op === 'neg' ? 'selected' : ''}>取负（补码）</option><option value="not" ${n.op === 'not' ? 'selected' : ''}>按位取反</option></select></label>`
     if (n.type === 'sm') params += `<label>模式 <select onchange="update(${n.id},'mode',this.value)"><option value="sm" ${(n.mode || 'sm') === 'sm' ? 'selected' : ''}>原码</option><option value="oc" ${n.mode === 'oc' ? 'selected' : ''}>反码</option></select></label>`
+    if (n.type === 'shl' || n.type === 'shr') params += `<label>移位 <input type="number" min="0" max="63" value="${n.sh}" onchange="update(${n.id},'sh',Math.max(0,Number(this.value)||0))"></label>`
     if (n.type === 'ext') params += `<label>方式 <select onchange="update(${n.id},'mode',this.value)"><option value="sext" ${(n.mode || 'sext') === 'sext' ? 'selected' : ''}>符号扩展</option><option value="zext" ${n.mode === 'zext' ? 'selected' : ''}>零扩展</option></select></label>`
-    if (['add','sub','mul','div'].includes(n.type)) params += `<label>B 常数 <input type="text" style="width:70px" value="${esc(n.b)}" onchange="update(${n.id},'b',this.value)"></label>`
+    if (['add','sub','mul','div','and','or','xor'].includes(n.type)) params += `<label>B 常数 <input type="text" style="width:70px" value="${esc(n.b)}" onchange="update(${n.id},'b',this.value)"></label>`
     const cls = r.error ? 'err' : ''
     const infoText = n.type === 'rnd' ? ('右移 ' + n.shift + ' · ' + (RND_LABEL[n.mode] || n.mode)) : (r.info || '')
     return `<div class="node ${cls}" data-id="${n.id}" style="left:${n.x}px; top:${n.y}px">${portHtml(n)}
@@ -271,6 +293,7 @@ async function render() {
   }).join('')
   drawWires(res)
   if (batchSignals) runBatch()
+  try { localStorage.setItem('petc.workflow', JSON.stringify({ nodes, edges, nextId, nextEdge })) } catch (e) {}
 }
 
 
@@ -306,6 +329,7 @@ document.addEventListener('mousedown', e => {
   const n = nodes.find(x => x.id === Number(nodeEl.dataset.id))
   if (!n) return
   dragging = { id: n.id, sx: e.clientX, sy: e.clientY, x0: n.x, y0: n.y }
+  pushUndo()
   e.preventDefault()
 })
 document.addEventListener('mousemove', e => {
@@ -354,6 +378,7 @@ document.addEventListener('mouseup', e => {
   if (t) {
     const to = Number(t.dataset.node), toPort = t.dataset.port
     if (to !== linking.from) {
+      pushUndo()
       edges = edges.filter(x => !(x.to === to && x.toPort === toPort))
       edges.push({ id: nextEdge++, from: linking.from, to, toPort })
     }
@@ -526,6 +551,7 @@ function _extractJson(text) {
 }
 
 function applyWorkflow(j) {
+  pushUndo()
   const ns = (j.nodes || []).map((n, i) => Object.assign({}, n, {
     id: Number(n.id) || i + 1,
     x: Number.isFinite(Number(n.x)) ? Number(n.x) : 40 + (i % 4) * 360,
@@ -567,7 +593,48 @@ async function aiGenerate() {
   if (m) document.getElementById('aiModel').value = m
 })()
 
-loadDemo()
+
+// ── 撤销/重做 + 自动保存 + 工程文件 ──
+let undoStack = [], redoStack = []
+function wfSnapshot() { return JSON.stringify({ nodes, edges, nextId, nextEdge }) }
+function pushUndo() { undoStack.push(wfSnapshot()); if (undoStack.length > 100) undoStack.shift(); redoStack = [] }
+function applySnapshot(s) { const o = JSON.parse(s); nodes = o.nodes || []; edges = o.edges || []; nextId = o.nextId || 1; nextEdge = o.nextEdge || 1; render() }
+function undo() { if (!undoStack.length) return; redoStack.push(wfSnapshot()); applySnapshot(undoStack.pop()) }
+function redo() { if (!redoStack.length) return; undoStack.push(wfSnapshot()); applySnapshot(redoStack.pop()) }
+
+function saveWorkflowFile() {
+  const blob = new Blob([JSON.stringify({ nodes, edges, nextId, nextEdge }, null, 2)], { type: 'application/json' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob); a.download = 'polar-workflow.json'; a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+}
+async function onLoadWorkflowFile(ev) {
+  const f = ev.target.files && ev.target.files[0]
+  if (!f) return
+  const txt = await f.text(); ev.target.value = ''
+  try { const o = JSON.parse(txt); pushUndo(); nodes = o.nodes || []; edges = o.edges || []; nextId = o.nextId || 1; nextEdge = o.nextEdge || 1; render() }
+  catch (e) { alert('文件读不了：' + e) }
+}
+window.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey)) return
+  const tg = e.target
+  if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT')) return
+  const k = (e.key || '').toLowerCase()
+  if (k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
+  else if (k === 'y') { e.preventDefault(); redo() }
+})
+
+;(function restoreWorkflow() {
+  try {
+    const s = localStorage.getItem('petc.workflow')
+    if (s) {
+      const o = JSON.parse(s)
+      if (o && Array.isArray(o.nodes) && o.nodes.length) { nodes = o.nodes; edges = o.edges || []; nextId = o.nextId || 1; nextEdge = o.nextEdge || 1; render(); return }
+    }
+  } catch (e) {}
+  loadDemo()
+})()
+
 </script>
 </body>
 </html>
