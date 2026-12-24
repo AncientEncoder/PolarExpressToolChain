@@ -95,6 +95,16 @@
   function doNeg(raw, w) { return mod(-raw, w) }
   function doNot(raw, w) { return mask(w) ^ raw }
 
+  // ── 整数开根：⌊√a⌋（BigInt，任意位宽；负数报错） ──
+  function isqrt(a) {
+    if (a < 0n) throw new Error('开根不能为负')
+    if (a < 2n) return a
+    let x = ONE << BigInt((a.toString(2).length + 1) >> 1)
+    let y = (x + a / x) >> ONE
+    while (y < x) { x = y; y = (x + a / x) >> ONE }
+    return x
+  }
+
   // ── 链式计算 ──
   // nodes: [{type, w, signed, ...}]
   // 返回 [{raw, w, signed, value, info, error}]
@@ -132,6 +142,14 @@
           }
           raw = mod(v, w)
           info = 'a ' + ({ add: '+', sub: '−', mul: '×', div: '÷' }[n.type]) + ' ' + String(n.b)
+        } else if (n.type === 'sqr') {
+          const v = prev ? (prev.signed ? toSigned(prev.raw, prev.w) : prev.raw) : 0n
+          raw = mod(v * v, w)
+          info = 'a²'
+        } else if (n.type === 'sqrt') {
+          const v = prev ? (prev.signed ? toSigned(prev.raw, prev.w) : prev.raw) : 0n
+          raw = mod(isqrt(v), w)
+          info = '⌊√a⌋'
         } else if (n.type === 'twos') {
           const v = prev ? prev.raw : 0n
           raw = (n.op === 'not') ? doNot(v, w) : doNeg(v, w)
@@ -247,6 +265,14 @@
           else { if (b === 0n) throw new Error('除数为 0'); v = a / b }
           raw = mod(v, w)
           info = 'a ' + ({ add: '+', sub: '−', mul: '×', div: '÷' }[n.type]) + ' ' + (pb ? 'b(节点)' : String(n.b))
+        } else if (n.type === 'sqr') {
+          const p = getIn('in'); if (!p) throw new Error('没有输入')
+          const v = valOf(p)
+          raw = mod(v * v, w); info = 'a²'
+        } else if (n.type === 'sqrt') {
+          const p = getIn('in'); if (!p) throw new Error('没有输入')
+          const v = valOf(p)
+          raw = mod(isqrt(v), w); info = '⌊√a⌋'
         } else throw new Error('未知节点 ' + n.type)
         const rec = { raw, w, signed, value: signed ? toSigned(raw, w) : raw, info }
         res[id] = rec
@@ -256,7 +282,7 @@
     return res
   }
 
-  const api = { mod, toSigned, mask, parseValue, fmt, satRange, doSat, doRnd, doNeg, doNot, evalChain, evalGraph, RND_MODES }
+  const api = { mod, toSigned, mask, parseValue, fmt, satRange, doSat, doRnd, doNeg, doNot, isqrt, evalChain, evalGraph, RND_MODES }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   root.DbgCalc = api
 })(typeof globalThis !== 'undefined' ? globalThis : this)
