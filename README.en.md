@@ -87,12 +87,12 @@ bug starts there.
 | `s2u` | to unsigned | `w`, `signed`, `mode`, `signbits` | `mag` \|v\| / `trunc` keep low w bits / `cutsign` drop top 1 or 2 sign bits |
 | `ext` | width extend | `w`, `signed`, `mode` | `sext` sign-extend / `zext` zero-extend |
 | `add` `sub` `mul` `div` | + − × ÷ | `w`, `signed`, `b` | two input ports `a`/`b`; `b` falls back to constant `b`; division truncates toward zero |
-| `sqr` | square SQR | `w`, `signed` | single input port `in`: `a²`, with `a` read using the input's own signedness; result mod 2^w |
-| `sqrt` | square root SQRT | `w`, `signed` | single input port `in`: `⌊√a⌋` (integer floor); `a < 0` is an error; result mod 2^w |
+| `sqr` | square SQR | `autoW` (default true), `w`, `signed` | single input port `in`: `a²`. **Full precision by default**: output width = 2 × input width, signedness follows the input, no truncation; `w`/`signed` only apply when `autoW: false` |
+| `sqrt` | square root SQRT | `autoW` (default true), `w`, `signed` | single input port `in`: `⌊√a⌋` (integer floor); `a < 0` is an error. **Auto width by default**: just enough bits, no truncation; `w`/`signed` only apply when `autoW: false` |
 | `and` `or` `xor` | bitwise | `w`, `signed`, `b` | two input ports `a`/`b`, constant fallback |
 | `shl` `shr` | shift left / logical right | `w`, `signed`, `sh` | `a << sh` / `a >> sh` |
 
-Square and square root are **integer operations**: `sqrt` returns only the integer part and does not add fractional bits. To take the square root of a Q-format value, first `shl` the radicand left by `2n` bits (`n` = number of fractional bits), then apply `sqrt`; the result keeps the same Q format.
+Square and square root are **integer operations** with full-width results by default. To truncate, untick "Auto width" on the node (or set `"autoW": false` in the project JSON with `w`/`signed`). Auto width: `sqr` = 2 × input width; `sqrt` = ⌈w/2⌉ for unsigned input, ⌊w/2⌋ + 1 for signed input (signedness follows the input). `sqrt` returns only the integer part and does not add fractional bits; to take the square root of a Q-format value, first `shl` the radicand left by `2n` bits (`n` = number of fractional bits), then apply `sqrt`; the result keeps the same Q format.
 
 Ports: single-input ops use `toPort: "in"`; binary ops use `"a"` (optionally `"b"`); `from` is the
 source's OUT. One edge per input port; an input node cannot have incoming edges.

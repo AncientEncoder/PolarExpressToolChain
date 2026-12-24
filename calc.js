@@ -112,8 +112,8 @@
     const out = []
     let prev = null
     for (const n of nodes) {
-      const w = Number(n.w) || 1
-      const signed = !!n.signed
+      let w = Number(n.w) || 1
+      let signed = !!n.signed
       try {
         let raw
         let info = ''
@@ -143,11 +143,15 @@
           raw = mod(v, w)
           info = 'a ' + ({ add: '+', sub: '−', mul: '×', div: '÷' }[n.type]) + ' ' + String(n.b)
         } else if (n.type === 'sqr') {
-          const v = prev ? (prev.signed ? toSigned(prev.raw, prev.w) : prev.raw) : 0n
+          if (!prev) throw new Error('没有输入')
+          const v = prev.signed ? toSigned(prev.raw, prev.w) : prev.raw
+          if (n.autoW !== false) { w = 2 * prev.w; signed = prev.signed }
           raw = mod(v * v, w)
           info = 'a²'
         } else if (n.type === 'sqrt') {
-          const v = prev ? (prev.signed ? toSigned(prev.raw, prev.w) : prev.raw) : 0n
+          if (!prev) throw new Error('没有输入')
+          const v = prev.signed ? toSigned(prev.raw, prev.w) : prev.raw
+          if (n.autoW !== false) { w = prev.signed ? (prev.w >> 1) + 1 : (prev.w + 1) >> 1; signed = prev.signed }
           raw = mod(isqrt(v), w)
           info = '⌊√a⌋'
         } else if (n.type === 'twos') {
@@ -191,7 +195,7 @@
     for (const id of order) {
       const n = nodes.find(x => x.id === id)
       let w = Number(n.w) || 1
-      const signed = !!n.signed
+      let signed = !!n.signed
       try {
         const ins = incoming[id]
         const getIn = (port) => { const src = ins[port]; const r = src !== undefined ? res[src] : null; return r && !r.error ? r : null }
@@ -268,10 +272,12 @@
         } else if (n.type === 'sqr') {
           const p = getIn('in'); if (!p) throw new Error('没有输入')
           const v = valOf(p)
+          if (n.autoW !== false) { w = 2 * p.w; signed = p.signed }
           raw = mod(v * v, w); info = 'a²'
         } else if (n.type === 'sqrt') {
           const p = getIn('in'); if (!p) throw new Error('没有输入')
           const v = valOf(p)
+          if (n.autoW !== false) { w = p.signed ? (p.w >> 1) + 1 : (p.w + 1) >> 1; signed = p.signed }
           raw = mod(isqrt(v), w); info = '⌊√a⌋'
         } else throw new Error('未知节点 ' + n.type)
         const rec = { raw, w, signed, value: signed ? toSigned(raw, w) : raw, info }
