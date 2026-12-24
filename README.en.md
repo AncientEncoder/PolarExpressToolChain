@@ -1,0 +1,150 @@
+# PolarExpressToolChain
+
+<p align="center"><img src="logo.png" width="150" alt="PolarExpressToolChain"></p>
+
+**中文** | [English](README.en.md) | [Русский](README.ru.md)
+
+**A dbg-point calculation chain for verification — draw the datapath, and it computes every step for you.**
+
+> "Either the DUT is wrong, or the RM is." — this tool turns that sentence into one with evidence.
+
+![screenshot](shot.png)
+
+## What is it for
+
+In chip verification, the most time-consuming part after a compare failure is deciding
+**whether the problem is in the DUT or in the RM**.
+
+The RM is often a black box — you only get a few dbg points. Between the input and the
+compare point there is a chain of operations: saturation (SAT), rounding (RND), width
+extension / truncation, two's-complement negation, signed/unsigned conversion...
+Doing these by hand (especially fixed-point SAT, RND and two's complement) is painful,
+and writing a throwaway script every time is no better.
+
+**PolarExpressToolChain turns that chain into a graph you can drag around:**
+
+1. Draw the datapath on the canvas — one node per operator, wires are signals.
+2. Give it input values (type them in, or bulk-import per-signal files, one line per cycle).
+3. It evaluates the graph from the input onward and **shows every node's value**
+   (decimal / hex / binary).
+4. Compare against the DUT dbg points one by one: **the first node that disagrees tells you
+   where the bug starts.**
+
+Every node is a plain, explainable function — a golden model you can look inside.
+
+Optional: give it an OpenAI-compatible API and feed it a **signal-level algorithm diagram**;
+it will turn the block diagram into a node graph for you.
+
+## Run
+
+```
+python server.py          # default port 8765
+# open http://127.0.0.1:8765/
+```
+
+- Windows: double-click **`start.bat`** (opens the browser automatically)
+- Linux / macOS: `./start.sh` (or `python3 server.py`)
+- Another port: `python server.py 9000`
+
+Only the Python 3 standard library — nothing to compile.
+
+## On the canvas
+
+- **Drag** a node by its header; **middle-button drag** pans the canvas.
+- **Connect** from a node's `OUT` to another node's input port (`IN`; binary ops have `A` and `B`).
+  Click a wire to delete it.
+- **Parameters**: width, signed, saturation kind, rounding mode… recomputed immediately.
+- **Sidebar**: `«` collapses/expands; drag its right edge to resize (120–420px); saved in localStorage.
+- **Undo / redo**: buttons or Ctrl+Z / Ctrl+Y.
+- **Autosave** to localStorage (survives refresh); **Save / Open project** as `polar-workflow.json`.
+- Each node shows **decimal**, **hex** and **binary**; hover for hex/bin.
+- Language switch (中文 / English / Русский) at the top of the sidebar.
+
+## An example
+
+The demo loads:
+
+```
+input in1 (24-bit signed) = -123456
+  → Round: shift right 8, round-half-to-even   →  -482   (0xFFFE1E)
+  → Saturate SAT: 16-bit signed, symmetric     →  -482   (0xFE1E)   not saturated
+  → Two's complement: negate                   →   482   (0x01E2)
+```
+
+If the DUT dbg point at the SAT stage is `0xFFFE` instead of `0xFE1E`, you immediately know the
+bug starts there.
+
+## Operators (`ops/` — one file per operator)
+
+| type | name | parameters | rule |
+|---|---|---|---|
+| `input` | input value | `w`, `signed`, `radix`(dec/hex/bin), `value`, `name` | no input port, OUT only |
+| `sat` | saturation | `w`, `signed`, `sym` | signed symmetric: ±(2^(w−1)−1); signed asymmetric: −2^(w−1)…2^(w−1)−1; unsigned: 0…2^w−1 |
+| `rnd` | rounding | `w`, `signed`, `shift`, `mode` | RNE / RNA / RTZ / RUF / RDF |
+| `twos` | two's complement | `w`, `signed`, `op` | `neg` negate (−raw mod 2^w) / `not` bitwise NOT |
+| `slice` | bit slice | `hi`, `lo`, `signed` | `[hi:lo]` inclusive, 0-based; out width = hi−lo+1 |
+| `sm` | sign-magnitude | `w`, `signed`, `mode` | `sm` two's complement → sign-magnitude; `oc` ones' complement |
+| `s2u` | to unsigned | `w`, `signed`, `mode`, `signbits` | `mag` \|v\| / `trunc` keep low w bits / `cutsign` drop top 1 or 2 sign bits |
+| `ext` | width extend | `w`, `signed`, `mode` | `sext` sign-extend / `zext` zero-extend |
+| `add` `sub` `mul` `div` | + − × ÷ | `w`, `signed`, `b` | two input ports `a`/`b`; `b` falls back to constant `b`; division truncates toward zero |
+| `and` `or` `xor` | bitwise | `w`, `signed`, `b` | two input ports `a`/`b`, constant fallback |
+| `shl` `shr` | shift left / logical right | `w`, `signed`, `sh` | `a << sh` / `a >> sh` |
+
+Ports: single-input ops use `toPort: "in"`; binary ops use `"a"` (optionally `"b"`); `from` is the
+source's OUT. One edge per input port; an input node cannot have incoming edges.
+
+### Adding an operator
+
+Create `ops/myop.py`:
+
+```python
+NAME = "myop"
+def compute(n, ctx):
+    p = ctx.inp("in")
+    if p is None:
+        raise ValueError("no input")
+    v = ctx.val(p)
+    return {"raw": ctx.mod(v + 1, n.get("w") or 1), "w": n.get("w") or 1,
+            "signed": bool(n.get("signed")), "info": "+1"}
+```
+
+then add a UI entry in `index.html` (`DEFAULTS`, `TITLES`, button, params).
+
+`engine.py` is the top level: `load_ops()` scans `ops/*.py`, `eval_graph()` topologically sorts
+and calls `compute()`. Reload the page to pick up changes — no restart, no compile.
+
+## Batch: one file per signal, one line per cycle
+
+- **one file = one signal**; the filename (without extension) must equal the input node's **name**
+  (renameable, default `in1`, `in2`…).
+- **one line per value, one line per cycle** (decimal / `0x…` / `0b…`).
+- Choose several files at once; **not all signals need to be loaded** (unloaded ones keep the node value).
+- Bottom **Batch results** table: rows = cycles, columns = nodes; hover shows hex/bin;
+  recomputed when the graph changes.
+
+## AI from image (optional)
+
+Sidebar → "AI from image" → `base_url` (OpenAI-compatible, up to `/v1`), `sk-…` key, `model` (vision-capable).
+Pick an image (e.g. a **signal-level algorithm diagram**) → "Generate workflow".
+
+`AI_SYSTEM_PROMPT` already teaches the model the node schema and how to read these diagrams:
+REG/dff boxes are pass-through, `s16 Q1.15` → signed 16-bit, SAT → saturate, SXT → sign-extend,
+SUM → add, `RND (x+1)>>1` → add then round, control signals (valid/ready/ov_flag) go to `notes`.
+
+Requests go through the local `/api/ai` (server-side, avoids CORS). Works fine without an API.
+
+## Layout
+
+```
+server.py             local HTTP: static page + /api/eval + /api/ai
+engine.py             top level: load ops, topological sort, assemble results (stdin/stdout JSON CLI too)
+ops/                  one file per operator (_util.py = shared helpers)
+index.html            canvas UI
+calc.js               JS fallback evaluator (only when server.py is not running)
+logo.svg / logo.png   logo
+start.bat / start.sh  launchers
+```
+
+## License
+
+**MIT-NC** = MIT License, **No-Claude**. See [LICENSE](LICENSE).

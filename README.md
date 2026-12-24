@@ -2,6 +2,8 @@
 
 <p align="center"><img src="logo.png" width="150" alt="PolarExpressToolChain"></p>
 
+**中文** | [English](README.en.md) | [Русский](README.ru.md)
+
 **验证用的 dbg 点计算链 —— 把数据通路画出来，一步一步算给你看。**
 
 > 「不是 DUT 算错了，就是 RM 有问题」——这个工具帮你把这句话变成一句有证据的话。
