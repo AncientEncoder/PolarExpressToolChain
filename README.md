@@ -1,82 +1,114 @@
 # PolarExpressToolChain
 
-<p align="center"><img src="logo.png" width="160" alt="PolarExpressToolChain"></p>
+<p align="center"><img src="logo.png" width="150" alt="PolarExpressToolChain"></p>
 
-**验证用的 dbg 点计算链。** 画布上拖节点、连线，把一条数据通路从头算到尾——
-**每个节点的值都摆出来，跟 DUT 的 dbg 点一个个对。**
+**验证用的 dbg 点计算链 —— 把数据通路画出来，一步一步算给你看。**
 
-> 场景：RM 是黑盒、只有 dbg 点能看；从输入到比对点要经过 A 操作、B 操作……
-> 把这条链路在画布上画出来、用位宽/符号/饱和/舍入这些算子重算一遍，
-> 就知道 RTL 的每一个地方算得对不对了。
+> 「不是 DUT 算错了，就是 RM 有问题」——这个工具帮你把这句话变成一句有证据的话。
 
 ![screenshot](shot.png)
 
-## 跑
+---
+
+## 这是干什么的
+
+芯片验证里，一次比对 fail 之后最费时间的事，是判断**问题在 DUT 还是 RM**。
+
+RM 经常是个黑盒——中间看不到，只有几个 dbg 点能采。而从入口到比对点，中间要经过一串运算：
+饱和（SAT）、舍入（RND）、位宽扩展 / 截断、补码取负、有符号 / 无符号转换……
+尤其是定点数里的 SAT、RND、补码这些，手算一遍很难，写脚本又每次都重写。
+
+**PolarExpressToolChain 把这串运算变成一张可以拖的图：**
+
+1. 在画布上把这条数据通路画出来——一格就是一个算子，连线就是信号；
+2. 给它输入值（手填，或者按「一个信号一个文件、一行一拍」批量导入）；
+3. 它从入口开始按顺序算，**把每个节点的值都摆出来**（十进制 / 十六进制 / 二进制）；
+4. 你拿 DUT 的 dbg 点值逐个对：**从哪一级开始对不上，问题就在那一级**。
+
+每个节点都是一个单纯的、可解释的函数——这相当于一条**看得见每一步的手机器**（golden model）。
+
+另外（可选）：填一个 OpenAI 兼容的 API，丢一张**信号级算法结构图**进去，
+它能把框图翻译成节点图，省得手画。
+
+---
+
+## 快速开始
 
 ```
 python server.py          # 默认 8765 端口
 # 浏览器打开 http://127.0.0.1:8765/
 ```
 
-Windows 直接双击 **`start.bat`**（会自动开浏览器）；Linux / macOS 用 `start.sh`。
-换端口：`python server.py 9000`。只需要 Python 3 标准库，没有要编译的东西。
+- Windows 直接双击 **`start.bat`**（自动开浏览器）
+- Linux / macOS：`./start.sh`（或 `python3 server.py`）
+- 换端口：`python server.py 9000`
 
-## 功能
+只需 Python 3 标准库，**没有要编译的东西**。
 
-- **画布**：拖标题栏移动节点、从 OUT 拖到 IN 连线、点线删除；
-  鼠标中键拖画布；侧栏 `«` 收起/展开、右边缘可拖宽（状态存 localStorage）。
-- **算子**（见下表）——改完算子刷新页面就生效，不用重启也不用编译。
-- **批量算**：`导入 input 文件` → 底部结果表按拍列出**每个节点在每一拍的值**。
-- **AI 识图生成**（可选）：填 OpenAI 兼容的 `base_url / sk- key / model`，选一张图
-  （信号级算法结构图之类），让视觉模型直接生成节点图。
-- 输入值可设进制（dec / hex / bin）、位宽、有无符号、名称。
-- **撤销/重做**：侧栏按钮或 Ctrl+Z / Ctrl+Y；每次改动自动存 localStorage，刷新不丢。
-- **保存/打开工程文件**：导出 `polar-workflow.json`，也能再读回来。
+---
 
-### 导入 input 文件：一个文件一个信号，一行一拍
+## 画布上怎么玩
 
-- 文件名（去掉扩展名）= input 节点的**名称**（节点上可改名字，默认 in1、in2…）。
-- 文件内容一行一个值，第 i 行就是第 i 拍。
-- 可以一次选多个文件；**不用全都加载**，没导入的信号就用节点上填的值。
-- 底部「批量结果」表：行 = 拍，列 = 节点，值 = 该拍算出来的结果（悬停看 hex/bin）。
+- **拖**：按住节点标题栏拖；鼠标中键按住拖动画布。
+- **连**：从节点的 `OUT` 拖到别的节点的输入口（`IN`，四则/位运算有 `A`、`B` 两个口）。
+  点一下连线就删掉。
+- **改参数**：位宽、有无符号、饱和类型、舍入模式…… 改完立刻重算。
+- **侧栏**：`«` 收起 / 展开；右边缘可以拖动调宽（120~420px）；这些状态存 localStorage。
+- **撤销 / 重做**：侧栏按钮，或 Ctrl+Z / Ctrl+Y。
+- **自动保存**：每次改动自动存 localStorage，刷新不丢。
+- **保存 / 打开工程文件**：导出 `polar-workflow.json`，也可以再读回来。
+- 侧栏的按钮可以加节点；「示例」载入一条演示链路；「清空」清空画布。
+- 每个节点下面显示：**十进制值**、**十六进制**、**二进制**；鼠标悬停还能看到 hex/bin。
 
-### AI 识图生成（可选）
+---
 
-侧栏「AI 识图生成」里填：
+## 一个例子
 
-| 字段 | 说明 |
-|---|---|
-| base_url | OpenAI 兼容的地址，到 `/v1` 这一层（会自动拼 `/chat/completions`）|
-| API key | `sk-…`（红区私有部署的也行）|
-| model | 模型名（要支持图片输入）|
+「示例」载入的是这条链路：
 
-提示词 `AI_SYSTEM_PROMPT` 已经写清了这个工具的全部节点类型、参数、端口和输出 JSON 格式，
-并专门写了**信号级算法结构图**怎么读：REG/dff 打拍框跳过、`s16 Q1.15` → signed 16 位、
-SAT → 饱和、SXT → 位宽扩展、SUM → 两路加法、`RND (x+1)>>1` → 加 1 再舍入、
-valid/ready/ov_flag 之类的控制信号写进 notes。
-请求走本地 `/api/ai`（服务端转发，避开 CORS）。不填 API 也完全能用。
+```
+输入 in1 (24bit, signed)  值 = -123456
+   │
+   ▼
+舍入：右移 8 位，就近取偶（五成双）   →  -482   (0xFFFE1E)
+   │
+   ▼
+饱和 SAT：16bit signed 对称饱和       →  -482   (0xFE1E)   未饱和
+   │
+   ▼
+补码：取负（补码）                      →   482   (0x01E2)
+```
 
-## 算子（全部在 Python，一个算子一个文件）
+每一步的值都摊开给你看。如果 DUT 在 SAT 那一级的 dbg 值是 `0xFFFE` 而不是 `0xFE1E`，
+你马上知道问题从那一级开始——前面的 RND 是对的，后面的也不用看了。
 
-| 类型 | 名称 | 参数 | 说明 |
+---
+
+## 算子表
+
+记：`w` = 位宽；`signed` = 有符号（按补码解释）；未标 `signed` 的也是独立参数。
+每个算子文件在 `ops/` 下，一个算子一个文件。
+
+| 类型 | 名称 | 参数 | 口径 |
 |---|---|---|---|
-| `input` | 输入值 | `w`, `signed`, `radix`, `value`, `name` | 可多个输入；无输入口 |
-| `sat` | 饱和 SAT | `w`, `signed`, `sym` | 对称：±(2^(n−1)−1)；非对称：−2^(n−1)…2^(n−1)−1 |
-| `rnd` | 舍入 | `w`, `signed`, `shift`, `mode` | RNE 就近取偶 / RNA 半值远离零 / RTZ 向零 / RUF 向 +∞ / RDF 向 −∞ |
-| `twos` | 补码 | `w`, `signed`, `op` | `neg` 取负（补码） / `not` 按位取反 |
-| `slice` | 截位 | `hi`, `lo`, `signed` | `[hi:lo]` 含两端、0 起；输出宽 = hi−lo+1 |
-| `sm` | 原码 SM | `w`, `signed`, `mode` | `sm` 补码→原码（符号位+绝对值） / `oc` 反码 |
-| `s2u` | 转无符号 | `w`, `signed`, `mode`, `signbits` | `mag` 取绝对值 / `trunc` 舍高位（留低 w 位） / `cutsign` 裁符号位（1 或 2 bit） |
-| `ext` | 位宽扩展 | `w`, `signed`, `mode` | `sext` 符号扩展 / `zext` 零扩展 |
-| `add` `sub` `mul` `div` | 加 / 减 / 乘 / 除 | `w`, `signed`, `b` | 两个输入口 `a`、`b`；`b` 没接线时用常数 `b`；除法向零截断 |
-| `and` `or` `xor` | 与 / 或 / 异或 | `w`, `signed`, `b` | 按位运算；两个输入口 `a`、`b`；`b` 没接线时用常数 `b` |
+| `input` | 输入值 | `w`, `signed`, `radix`(dec/hex/bin), `value`, `name` | 可多个输入；没有输入口，只有 OUT |
+| `sat` | 饱和 SAT | `w`, `signed`, `sym` | 有符号对称：±(2^(w−1)−1)；有符号非对称：−2^(w−1) … 2^(w−1)−1；无符号：0 … 2^w−1 |
+| `rnd` | 舍入 | `w`, `signed`, `shift`, `mode` | 右移 `shift` 位后舍入。`RNE` 就近取偶（五成双）/ `RNA` 半值远离零 / `RTZ` 向零截断 / `RUF` 向 +∞ / `RDF` 向 −∞ |
+| `twos` | 补码 | `w`, `signed`, `op` | `neg`：取负（−raw mod 2^w）/ `not`：按位取反 |
+| `slice` | 截位 | `hi`, `lo`, `signed` | 取 `[hi:lo]`（含两端，0 起），输出宽 = hi−lo+1：`(raw >> lo) & mask(hi−lo+1)` |
+| `sm` | 原码 SM | `w`, `signed`, `mode` | `sm`：补码→原码（符号位 + 绝对值）；`oc`：反码。最小负数 −2^(w−1) 表示不了，会报错 |
+| `s2u` | 转无符号 | `w`, `signed`, `mode`, `signbits` | `mag`：取绝对值 \|v\|；`trunc`：舍高位，留低 w 位；`cutsign`：裁剪最高 signbits（1 或 2）位，位宽自动 = 输入宽 − signbits |
+| `ext` | 位宽扩展 | `w`, `signed`, `mode` | `sext` 符号扩展：按有符号读，再写成 w 位补码；`zext` 零扩展：高位补 0 |
+| `add` `sub` `mul` `div` | 加 / 减 / 乘 / 除 | `w`, `signed`, `b` | 整数运算后 mod 2^w；除法**向零截断**；除 0 报错。两个输入口 `a`、`b`；`b` 没接线时用常数 `b` |
+| `and` `or` `xor` | 与 / 或 / 异或 | `w`, `signed`, `b` | 按位运算；两个输入口 `a`、`b`，`b` 没接线用常数 |
 | `shl` `shr` | 左移 / 逻辑右移 | `w`, `signed`, `sh` | `a << sh` / `a >> sh`（高位补 0） |
 
-端口约定：单输入节点用 `toPort: "in"`，四则运算用 `"a"`（可选 `"b"`）；`from` 是源节点的 OUT。
+**端口约定**：单输入节点用 `toPort: "in"`；两输入节点用 `"a"`（可选 `"b"`）；`from` 都是源节点的 OUT。
+一个输入口最多接一条线；input 节点不能有入边。
 
 ### 加一个算子
 
-1. 在 `ops/` 新建一个文件，写两样东西：
+1. 在 `ops/` 新建一个文件，比如 `ops/myop.py`：
 
 ```python
 NAME = "myop"                       # 跟 index.html DEFAULTS 里的 type 一致
@@ -92,26 +124,93 @@ def compute(n, ctx):                # n = 节点参数 dict；ctx = 上游结果
    `ctx` 有：`inp(port)`、`val(rec)`、`mod`、`mask`、`to_signed`、`parse_value`、`parse_operand`。
    公用小工具在 `ops/_util.py`。
 
-2. 在 `index.html` 里加个入口：`DEFAULTS`（默认参数）、`TITLES`（显示名）、侧栏按钮、参数控件。
+2. 在 `index.html` 加个入口：`DEFAULTS`（默认参数）、`TITLES`（显示名）、侧栏按钮、参数控件。
 
-`engine.py` 是顶层：`load_ops()` 扫 `ops/*.py` 建注册表 → `eval_graph()` 拓扑排序 → 调各算子的
-`compute()` → 组装成 `{raw, w, signed, value, hex, bin, ...}`。**加算子不用动它。**
+`engine.py` 是顶层：`load_ops()` 扫 `ops/*.py` 建注册表 → `eval_graph()` 拓扑排序 →
+调各算子的 `compute()` → 组装成 `{raw, w, signed, value, hex, bin, ...}`。**加算子不用动它。**
+改完刷新页面就生效，不用重启、不用编译。
+
+---
+
+## 批量算：一个文件一个信号，一行一拍
+
+这是给一整段波形用的（比如把 DUT 某个 dbg 点几十拍的采样拉出来）。
+
+- **一个文件 = 一个信号**，文件名（去掉扩展名）要和 input 节点的**名字**对上
+  （节点上可以改名，默认是 `in1`、`in2`…）。
+- 文件里**一行一个值，一行就是一拍**。值支持十进制、`0x…`、`0b…`。
+- 点「导入 input 文件」可以一次选多个文件；**不用全都加载**，没导入的信号还是用节点上填的值。
+- 底部「批量结果」表：**行 = 拍，列 = 节点**，格子里就是这一拍该节点的值（悬停看 hex/bin）。
+- 改了节点参数或连线，表会自动重算。
+
+举例：`in1.txt`
+
+```
+100
+200
+300
+```
+
+→ 表格里就有 3 拍，每拍把整条链的每个节点的值列出来。
+
+---
+
+## AI 识图生成（可选）
+
+侧栏最下面「AI 识图生成（可选）」：
+
+| 字段 | 填什么 |
+|---|---|
+| base_url | OpenAI 兼容的地址（到 `/v1` 这一层，程序会自动拼 `/chat/completions`）|
+| API key | `sk-…`，红区私有部署的也行 |
+| model | 支持图片输入的模型名 |
+
+选一张图（比如**信号级算法结构图**：一堆方框 + 箭头，框上标着位宽、Q 格式），点「生成工作流」，
+模型会吐出 nodes/edges JSON，直接摆到画布上。
+
+**提示词（`AI_SYSTEM_PROMPT`）已经教过模型怎么读这类图：**
+
+- 方框 = 运算，按箭头从左到右连；箭头上的字是信号名 / 格式（`a_ext s32 Q1.31` 之类）
+- 写着 `REG` / `dff 寄存` / `输入寄存` / `输出寄存` 的框只是打一拍、不改数值 → 不建节点，直通
+- `s16 Q1.15` → signed、16 位；`s32 Q1.31` → signed、32 位；`u1` → unsigned 1 位（控制信号，一般忽略）
+- `SAT16` / `SAT32` / `clamp(x)` → 饱和节点（对称与否看标注）
+- `SXT 16位→32位` → 位宽扩展 `ext`（sext）；`ZXT` → zext
+- `SUM / ADD (a_ext + b_ext)` → add 节点，A、B 两个输入口分别接
+- `RND (x+1)>>1` → 加 1 再舍入（rnd，shift=1）
+- `out_valid` / `out_ready` / `ov_flag` 这类控制、握手、溢出标志 → 不建节点，写进 `notes`
+- `clk` / `rst_n` → 忽略
+
+请求走本地 `/api/ai`（服务端转发，避开浏览器的 CORS 限制）。
+**不填 API 也完全能用**——这只是个可选的省事功能。
+
+---
 
 ## 目录
 
 ```
-server.py            本地 HTTP：静态页面 + /api/eval + /api/ai
-engine.py            顶层：加载 ops、拓扑排序、组装结果（也支持 stdin/stdout JSON CLI）
-ops/                 一个算子一个文件（_util.py 公用小工具）
-index.html           画布 UI（左侧栏、节点、连线、底部批量结果、AI 面板）
-calc.js              JS 版计算（只在没开 server.py 时兜底用，新算子记得两边都加）
-logo.svg / logo.png  标志
-start.bat / start.sh 启动脚本
-shot.png             截图
+server.py             本地 HTTP：静态页面 + /api/eval + /api/ai（AI 转发）
+engine.py             顶层：加载 ops、拓扑排序、组装结果（也支持 stdin/stdout JSON CLI）
+ops/                  一个算子一个文件（_util.py 公用小工具）
+index.html            画布 UI：侧栏、节点、连线、底部批量结果、AI 面板
+calc.js               JS 版计算（只在没开 server.py 时兜底用；新算子记得两边都加）
+logo.svg / logo.png   标志
+start.bat / start.sh  启动脚本
+shot.png              截图
 ```
 
-## 协议（留给脚本用）
+## 协议（给脚本用）
 
-`POST /api/eval`：`{"nodes":[...],"edges":[...]}` → `{"ok":true,"results":{"<id>":{raw,w,signed,value,info,hex,bin,unsigned} | {error}}}`
+`POST /api/eval`
+→ 请求 `{"nodes":[...],"edges":[...]}`
+→ 响应 `{"ok":true,"results":{"<id>":{"raw":"…","w":16,"signed":true,"value":"…","info":"…","hex":"0x…","bin":"…","unsigned":"…"} | {"error":"…"}}}`
 
-`python engine.py` 也接受同样的 JSON（stdin → stdout），方便别的程序直接调。
+`POST /api/ai`：`{"base","key","model","system","text","image"}` → `{"ok":true,"content":"…"}`
+
+命令行：`python engine.py` 也从 stdin 读同样的 JSON、往 stdout 写结果，方便别的脚本直接调。
+
+## 一点提醒
+
+- 这个工具只做**纯组合的计算链**，没有状态机、时钟、寄存器的时序概念——`REG` 直接当透传。
+- 它算的是你画的这条链。图没画对，结论自然也不对，所以**节点参数（位宽、有无符号、饱和类型）
+  要和你验证的那个设计口径一致**。
+- 不认识的运算不要硬凑——先用现有算子组合、或者照「加一个算子」自己加一个。
