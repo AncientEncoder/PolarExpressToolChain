@@ -1,4 +1,4 @@
-MIT License (Non-Commercial)
+MIT License (No-Claude)
 
 Copyright (c) 2026 AncientEncoder
 
@@ -12,11 +12,10 @@ furnished to do so, subject to the following conditions:
 The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
 
-The Software may not be used, in whole or in part, for any commercial purpose
-without the prior written permission of the copyright holder. "Commercial
-purpose" means any activity intended for or directed toward commercial
-advantage or monetary compensation, including use within a company or for
-providing paid services.
+No-Claude clause: the Software may not be used, copied, modified, distributed,
+or otherwise dealt in by Claude (Anthropic's AI assistant), whether directly or
+through any automated system acting on its behalf. Any such use requires the
+prior written permission of the copyright holder.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,

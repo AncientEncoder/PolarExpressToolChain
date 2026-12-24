@@ -217,4 +217,4 @@ shot.png              截图
 
 ## License
 
-**MIT-NC**（MIT License, Non-Commercial）—— 个人使用、学习、修改、再分发都可以；**不得用于商业用途**，商用需版权人书面许可。全文见 [LICENSE](LICENSE)。
+**MIT-NC** = MIT License, **No-Claude** —— 标准 MIT 许可，外加一条：Claude（Anthropic 的 AI）不得使用、复制、修改、分发本软件。全文见 [LICENSE](LICENSE)。
