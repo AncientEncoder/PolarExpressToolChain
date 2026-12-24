@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PolarExpressToolChain · dbg 点计算链</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #11141a; color: #d8dee9; font: 14px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif; display: flex; height: 100vh; overflow: hidden; }
+  #sidebar { width: var(--side-w, 176px); flex: 0 0 var(--side-w, 176px); background: #151a22; border-right: 1px solid #263042; padding: 6px 10px 10px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; z-index: 20; position: relative; }
+  #sidebar.collapsed { --side-w: 30px !important; padding: 6px 3px; align-items: center; overflow: hidden; }
+  #sidebar.collapsed .side-inner { display: none; }
+  #sideHandle { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: ew-resize; }
+  #sideHandle:hover { background: #2a4a66; }
+  .side-top { display: flex; justify-content: flex-end; width: 100%; }
+  .side-inner { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+  #sidebar #sideToggle { width: 26px; padding: 0; text-align: center; font-size: 14px; line-height: 1.5; flex: 0 0 auto; }
+  #sidebar h1 { font-size: 16px; margin: 0 0 2px; font-weight: 600; }
+  .brand { display: flex; justify-content: center; margin: 0 0 2px; }
+  .brand img { width: 132px; height: auto; display: block; }
+  .hint { color: #7c8799; font-size: 12px; line-height: 1.6; }
+  #sidebar button { display: block; width: 100%; text-align: left; }
+  button { background: #1f2a3a; color: #cfe3ff; border: 1px solid #33445c; border-radius: 6px; padding: 4px 9px; cursor: pointer; font-size: 13px; }
+  button:hover { background: #2a3a52; }
+  button.del { background: transparent; border-color: #4a2a2a; color: #e08080; padding: 0 6px; float: right; width: auto; text-align: center; }
+  #right { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100vh; }
+  #viewport { flex: 1; min-height: 0; position: relative; overflow: auto; }
+  #bottom { flex: 0 0 220px; height: 220px; min-height: 100px; border-top: 1px solid #263042; background: #121821; overflow: auto; padding: 6px 12px; resize: vertical; }
+  .bbar { font-size: 12px; color: #9fb0c8; margin-bottom: 4px; }
+  .ai { font-size: 12px; }
+  .ai label { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-size: 11px; margin-bottom: 4px; }
+  .ai input[type=text], .ai input[type=password] { width: 100%; }
+  .ai input[type=file] { width: 100%; font-size: 11px; }
+  #aiStatus { white-space: pre-wrap; word-break: break-all; }
+  #batchInfo { color: #7c8799; }
+  #btable { border-collapse: collapse; font-family: Consolas, monospace; font-size: 12px; }
+  #btable th, #btable td { border: 1px solid #263042; padding: 2px 8px; white-space: nowrap; text-align: right; }
+  #btable th { position: sticky; top: 0; background: #1a2432; color: #cfe3ff; font-weight: 600; z-index: 1; }
+  #btable td.idx { color: #7c8799; text-align: center; }
+  #btable .subh { font-weight: 400; color: #7c8799; font-size: 11px; }
+  #stage { position: relative; width: 2400px; height: 1500px; }
+  #wires { position: absolute; left: 0; top: 0; pointer-events: none; }
+  #layer { position: absolute; left: 0; top: 0; }
+  .node { position: absolute; width: 280px; background: #182030; border: 1px solid #2c3b52; border-radius: 10px; padding: 8px 12px 10px; }
+  .node.ok { border-color: #2f6a4a; }
+  .node.bad { border-color: #a44; }
+  .node.err { border-color: #7a3131; }
+  .head { display: flex; align-items: center; gap: 8px; cursor: move; user-select: none; margin-bottom: 4px; }
+  .tag { font-weight: 600; font-size: 13px; padding: 1px 8px; border-radius: 4px; background: #263449; }
+  .info { color: #8a97ab; font-size: 12px; }
+  .params { display: flex; gap: 8px 10px; flex-wrap: wrap; align-items: center; margin: 5px 0; }
+  label { color: #9fb0c8; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
+  input[type=number], input[type=text], select { background: #0e141d; border: 1px solid #33445c; color: #e6edf7; border-radius: 5px; padding: 2px 5px; font: 12px Consolas, monospace; }
+  input[type=number] { width: 60px; }
+  input.val { width: 150px; }
+  .result { font-family: Consolas, monospace; font-size: 12px; margin-top: 3px; white-space: pre-wrap; word-break: break-all; }
+  .value { font-size: 18px; font-weight: 700; color: #9fd2ff; }
+  .hex { color: #8ec07c; }
+  .bin { color: #a99cd6; letter-spacing: .3px; }
+  .dut { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
+  .status { font-weight: 600; font-size: 12px; }
+  .status.good { color: #79d68f; }
+  .status.bad { color: #ff8888; }
+  .port { position: absolute; font-size: 10px; padding: 1px 5px; border-radius: 4px; cursor: crosshair; user-select: none; white-space: nowrap; }
+  .port.out { right: -34px; top: 50%; transform: translateY(-50%); background: #1d3b56; color: #9fd2ff; border: 1px solid #3f6f9a; }
+  .port.in { left: -24px; background: #31421f; color: #c7e5a0; border: 1px solid #5d7a3d; }
+  .port.in[data-port=in] { top: 50%; transform: translateY(-50%); }
+  .port.in[data-port=a] { top: 42%; transform: translateY(-50%); }
+  .port.in[data-port=b] { top: 68%; transform: translateY(-50%); }
+  .port:hover { filter: brightness(1.5); }
+  .bulk { margin: 6px 0 0; background: #141a24; border: 1px solid #263042; border-radius: 8px; padding: 4px 6px; }
+  .bulk button { margin-top: 4px; }
+  .bulk textarea { font-size: 12px !important; }
+  .bulk summary { cursor: pointer; color: #9fb0c8; font-size: 13px; }
+  .bulk textarea { width: 100%; margin: 8px 0; background: #0e141d; color: #e6edf7; border: 1px solid #33445c; border-radius: 5px; font: 13px Consolas, monospace; }
+  path.edge { fill: none; stroke: #6ea8d8; stroke-width: 2.5; pointer-events: stroke; cursor: pointer; }
+  path.edge:hover { stroke: #ff9d9d; stroke-width: 4; }
+  path.temp { fill: none; stroke: #ffd479; stroke-width: 2; stroke-dasharray: 6 4; }
+  .hintbar { font-size: 12px; color: #6f7c90; padding: 2px 16px; }
+</style>
+</head>
+<body>
+<aside id="sidebar">
+  <div class="side-top"><button id="sideToggle" title="收起/展开侧栏">«</button></div>
+  <div class="side-inner">
+    <div class="brand"><img src="logo.svg" alt="PolarExpressToolChain"></div>
+    <div class="hint">拖标题栏移动节点<br>OUT 拖到 IN 连线<br>点线删除</div>
+    <button onclick="addNode('input')">＋ 输入</button>
+    <button onclick="addNode('sat')">＋ 饱和</button>
+    <button onclick="addNode('rnd')">＋ 舍入</button>
+    <button onclick="addNode('twos')">＋ 补码</button>
+    <button onclick="addNode('slice')">＋ 截位</button>
+    <button onclick="addNode('sm')">＋ 原码</button>
+    <button onclick="addNode('s2u')">＋ 转无符号</button>
+    <button onclick="addNode('ext')">＋ 位宽扩展</button>
+    <button onclick="addNode('add')">＋ 加</button>
+    <button onclick="addNode('sub')">＋ 减</button>
+    <button onclick="addNode('mul')">＋ 乘</button>
+    <button onclick="addNode('div')">＋ 除</button>
+    <button onclick="loadDemo()">示例</button>
+    <button onclick="clearAll()">清空</button>
+    <input type="file" id="importFile" multiple style="display:none" onchange="onImportFile(event)">
+    <button onclick="document.getElementById('importFile').click()">导入 input 文件</button>
+    <div class="hint">一个文件一个信号（文件名 = input 名字）<br>一行一拍</div>
+    <details class="ai">
+      <summary>AI 识图生成（可选）</summary>
+      <label>base_url <input id="aiBase" type="text" placeholder="https://…/v1"></label>
+      <label>API key <input id="aiKey" type="password" placeholder="sk-…"></label>
+      <label>model <input id="aiModel" type="text" placeholder="模型名"></label>
+      <input type="file" id="aiImg" accept="image/*">
+      <button onclick="aiGenerate()">生成工作流</button>
+      <div id="aiStatus" class="hint"></div>
+    </details>
+  </div>
+  <div id="sideHandle" title="拖动调整宽度"></div>
+</aside>
+<div id="right">
+<div id="viewport">
+  <div id="stage">
+    <svg id="wires" width="2400" height="1500"><g id="wireg"></g></svg>
+    <div id="layer"></div>
+  </div>
+</div>
+<section id="bottom">
+  <div class="bbar"><b>批量结果</b> <span id="batchInfo">还没有导入（表头 = input 的名字，一行一组输入）</span></div>
+  <div id="btable-wrap"><table id="btable"></table></div>
+</section>
+</div>
+
+<script src="calc.js"></script>
+<script>
+let nodes = [], edges = []
+let nextId = 1, nextEdge = 1
+
+const DEFAULTS = {
+  input: () => ({ type: 'input', w: 24, signed: true, radix: 'dec', value: '123456' }),
+  sat:   () => ({ type: 'sat', w: 16, signed: true, sym: true }),
+  rnd:   () => ({ type: 'rnd', w: 16, signed: true, shift: 8, mode: 'RNE' }),
+  twos:  () => ({ type: 'twos', w: 16, signed: true, op: 'neg' }),
+  slice: () => ({ type: 'slice', w: 16, signed: false, hi: 15, lo: 0 }),
+  sm:    () => ({ type: 'sm', w: 8, signed: false, mode: 'sm' }),
+  s2u:   () => ({ type: 's2u', w: 8, signed: false, mode: 'mag', signbits: 1 }),
+  ext:   () => ({ type: 'ext', w: 32, signed: true, mode: 'sext' }),
+  add:   () => ({ type: 'add', w: 16, signed: true, b: '0' }),
+  sub:   () => ({ type: 'sub', w: 16, signed: true, b: '0' }),
+  mul:   () => ({ type: 'mul', w: 16, signed: true, b: '1' }),
+  div:   () => ({ type: 'div', w: 16, signed: true, b: '1' }),
+}
+const TITLES = { input: '输入值', sat: '饱和 SAT', rnd: '舍入', twos: '补码', slice: '截位', sm: '原码 SM', s2u: '转无符号 S2U', ext: '位宽扩展', add: '加 ADD', sub: '减 SUB', mul: '乘 MUL', div: '除 DIV' }
+const RND_LABEL = { RNE: '就近取偶（五成双）', RNA: '半值远离零', RTZ: '向零截断', RUF: '向 +∞ 舍入', RDF: '向 −∞ 舍入' }
+
+function addNode(type) {
+  const i = nodes.length
+  const nn = { id: nextId++, x: 40 + (i % 4) * 360, y: 40 + Math.floor(i / 4) * 300, ...DEFAULTS[type]() }
+  if (type === 'input' && !nn.name) nn.name = 'in' + nn.id
+  nodes.push(nn)
+  render()
+}
+function removeNode(id) {
+  nodes = nodes.filter(n => n.id !== id)
+  edges = edges.filter(e => e.from !== id && e.to !== id)
+  render()
+}
+function deleteEdge(id) { edges = edges.filter(e => e.id !== id); render() }
+function clearAll() { nodes = []; edges = []; nextId = 1; nextEdge = 1; render() }
+
+function loadDemo() {
+  nodes = [
+    { id: 1, type: 'input', x: 40, y: 40, w: 24, signed: true, radix: 'dec', name: 'in1', value: '-123456' },
+    { id: 2, type: 'rnd', x: 400, y: 40, w: 24, signed: true, shift: 8, mode: 'RNE' },
+    { id: 3, type: 'sat', x: 760, y: 40, w: 16, signed: true, sym: true },
+    { id: 4, type: 'twos', x: 1120, y: 40, w: 16, signed: true, op: 'neg' },
+  ]
+  edges = [
+    { id: 1, from: 1, to: 2, toPort: 'in' },
+    { id: 2, from: 2, to: 3, toPort: 'in' },
+    { id: 3, from: 3, to: 4, toPort: 'in' },
+  ]
+  nextId = 5; nextEdge = 4
+  render()
+}
+
+function update(id, key, value) {
+  const n = nodes.find(n => n.id === id)
+  if (n) n[key] = value
+  render()
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) }
+
+
+function portHtml(n) {
+  let h = `<div class="port out" data-node="${n.id}" data-port="out">OUT</div>`
+  if (n.type === 'input') return h
+  if (n.type === 'add' || n.type === 'sub' || n.type === 'mul' || n.type === 'div') {
+    h += `<div class="port in" data-node="${n.id}" data-port="a">A</div>`
+    h += `<div class="port in" data-node="${n.id}" data-port="b">B</div>`
+  } else {
+    h += `<div class="port in" data-node="${n.id}" data-port="in">IN</div>`
+  }
+  return h
+}
+
+async function evalNodes(ns, es) {
+  try {
+    const resp = await fetch('/api/eval', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nodes: ns, edges: es }) })
+    if (!resp.ok) throw new Error('HTTP ' + resp.status)
+    const j = await resp.json()
+    if (!j.ok) throw new Error(j.error || 'eval failed')
+    return j.results
+  } catch (e) {
+    // 没开 server.py（比如直接双击 file:// 打开）时，用 JS 版兜底
+    const local = DbgCalc.evalGraph(ns, es)
+    const out = {}
+    for (const k in local) {
+      const r = local[k]
+      if (r.error) { out[k] = r; continue }
+      const f = DbgCalc.fmt(r.raw, r.w)
+      out[k] = { raw: String(r.raw), w: r.w, signed: r.signed, value: String(r.value), info: r.info, hex: f.hex, bin: f.bin, unsigned: f.unsigned }
+    }
+    return out
+  }
+}
+function getResults() { return evalNodes(nodes, edges) }
+
+async function render() {
+  const res = await getResults()
+  const layer = document.getElementById('layer')
+  layer.innerHTML = nodes.map(n => {
+    const r = res[n.id] || { error: '?' }
+    let body = ''
+    if (r.error) {
+      body = `<div class="result" style="color:#ff8888">⚠ ${esc(r.error)}</div>`
+    } else {
+      body = `<div class="result"><span class="value">${r.value}</span>  <span class="hex">${r.hex}</span>  <span class="bin">${r.bin}</span></div>`
+    }
+    let params = ''
+    if (n.type === 'slice') {
+      params = `<label>高位 <input type="number" min="0" max="63" value="${n.hi}" onchange="update(${n.id},'hi',Math.max(0,Number(this.value)||0))"></label>
+        <label>低位 <input type="number" min="0" max="63" value="${n.lo}" onchange="update(${n.id},'lo',Math.max(0,Number(this.value)||0))"></label>
+        <label><input type="checkbox" ${n.signed ? 'checked' : ''} onchange="update(${n.id},'signed',this.checked)"> 有符号</label>`
+    } else if (n.type === 's2u') {
+      params = `<label>位宽 <input type="number" min="1" max="64" value="${n.w}" onchange="update(${n.id},'w',Math.max(1,Math.min(64,Number(this.value)||1)))"></label>
+        <label>方式 <select onchange="update(${n.id},'mode',this.value)">
+          <option value="mag" ${(n.mode || 'mag') === 'mag' ? 'selected' : ''}>原码（取绝对值）</option>
+          <option value="trunc" ${n.mode === 'trunc' ? 'selected' : ''}>舍高位（留低 w 位）</option>
+          <option value="cutsign" ${n.mode === 'cutsign' ? 'selected' : ''}>裁剪符号位</option>
+        </select></label>
+        <label>符号位 <select onchange="update(${n.id},'signbits',Number(this.value))">
+          <option value="1" ${(n.signbits || 1) == 1 ? 'selected' : ''}>1 bit</option>
+          <option value="2" ${n.signbits === 2 ? 'selected' : ''}>2 bit</option>
+        </select></label>`
+    } else {
+      params = `<label>位宽 <input type="number" min="1" max="64" value="${n.w}" onchange="update(${n.id},'w',Math.max(1,Math.min(64,Number(this.value)||1)))"></label>
+        <label><input type="checkbox" ${n.signed ? 'checked' : ''} onchange="update(${n.id},'signed',this.checked)"> 有符号</label>`
+    }
+    if (n.type === 'input') params += `<label>名称 <input type="text" style="width:64px" value="${esc(n.name || '')}" onchange="update(${n.id},'name',this.value)"></label>`
+    if (n.type === 'input') params += `<label>进制 <select onchange="update(${n.id},'radix',this.value)"><option value="dec" ${(n.radix||'dec')==='dec'?'selected':''}>十进制</option><option value="hex" ${n.radix==='hex'?'selected':''}>十六进制</option><option value="bin" ${n.radix==='bin'?'selected':''}>二进制</option></select></label>
+      <label>值 <input class="val" type="text" value="${esc(n.value)}" onchange="update(${n.id},'value',this.value)"></label>`
+    if (n.type === 'sat') params += `<label><input type="checkbox" ${n.sym ? 'checked' : ''} ${n.signed ? '' : 'disabled'} onchange="update(${n.id},'sym',this.checked)"> 对称饱和</label>`
+    if (n.type === 'rnd') params += `<label>右移 <input type="number" min="0" max="63" value="${n.shift}" onchange="update(${n.id},'shift',Math.max(0,Number(this.value)||0))"></label>
+      <label>舍入 <select onchange="update(${n.id},'mode',this.value)">${Object.keys(RND_LABEL).map(m => `<option value="${m}" ${n.mode === m ? 'selected' : ''}>${RND_LABEL[m]}</option>`).join('')}</select></label>`
+    if (n.type === 'twos') params += `<label><select onchange="update(${n.id},'op',this.value)"><option value="neg" ${n.op === 'neg' ? 'selected' : ''}>取负（补码）</option><option value="not" ${n.op === 'not' ? 'selected' : ''}>按位取反</option></select></label>`
+    if (n.type === 'sm') params += `<label>模式 <select onchange="update(${n.id},'mode',this.value)"><option value="sm" ${(n.mode || 'sm') === 'sm' ? 'selected' : ''}>原码</option><option value="oc" ${n.mode === 'oc' ? 'selected' : ''}>反码</option></select></label>`
+    if (n.type === 'ext') params += `<label>方式 <select onchange="update(${n.id},'mode',this.value)"><option value="sext" ${(n.mode || 'sext') === 'sext' ? 'selected' : ''}>符号扩展</option><option value="zext" ${n.mode === 'zext' ? 'selected' : ''}>零扩展</option></select></label>`
+    if (['add','sub','mul','div'].includes(n.type)) params += `<label>B 常数 <input type="text" style="width:70px" value="${esc(n.b)}" onchange="update(${n.id},'b',this.value)"></label>`
+    const cls = r.error ? 'err' : ''
+    const infoText = n.type === 'rnd' ? ('右移 ' + n.shift + ' · ' + (RND_LABEL[n.mode] || n.mode)) : (r.info || '')
+    return `<div class="node ${cls}" data-id="${n.id}" style="left:${n.x}px; top:${n.y}px">${portHtml(n)}
+      <div class="head"><span class="tag">${n.type === 'input' && n.name ? esc(n.name) : TITLES[n.type]} #${n.id}</span><span class="info">${r.error ? '' : esc(infoText)}</span><button class="del" onclick="removeNode(${n.id})">✕</button></div>
+      <div class="params">${params}</div>${body}</div>`
+  }).join('')
+  drawWires(res)
+  if (batchSignals) runBatch()
+}
+
+
+function portCenter(el) {
+  const sr = document.getElementById('stage').getBoundingClientRect()
+  const r = el.getBoundingClientRect()
+  return { x: r.left + r.width / 2 - sr.left, y: r.top + r.height / 2 - sr.top, left: r.left - sr.left, right: r.right - sr.left, top: r.top - sr.top, bottom: r.bottom - sr.top }
+}
+
+function drawWires(res) {
+  const layer = document.getElementById('layer')
+  let h = ''
+  for (const e of edges) {
+    const a = layer.querySelector(`.port.out[data-node="${e.from}"]`)
+    const b = layer.querySelector(`.port.in[data-node="${e.to}"][data-port="${e.toPort}"]`)
+    if (!a || !b) continue
+    const pa = portCenter(a), pb = portCenter(b)
+    const x1 = pa.right, y1 = pa.y, x2 = pb.left, y2 = pb.y
+    const dx = Math.max(50, Math.abs(x2 - x1) / 2)
+    h += `<path class="edge" d="M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}" onclick="deleteEdge(${e.id})" />`
+  }
+  document.getElementById('wireg').innerHTML = h
+}
+
+// ── 拖拽节点 ──
+let dragging = null
+document.addEventListener('mousedown', e => {
+  if (e.button !== 0) return
+  const nodeEl = e.target.closest('.node')
+  if (!nodeEl) return
+  if (e.target.closest('.port') || e.target.closest('button') || e.target.closest('input') || e.target.closest('select')) return
+  if (!e.target.closest('.head')) return
+  const n = nodes.find(x => x.id === Number(nodeEl.dataset.id))
+  if (!n) return
+  dragging = { id: n.id, sx: e.clientX, sy: e.clientY, x0: n.x, y0: n.y }
+  e.preventDefault()
+})
+document.addEventListener('mousemove', e => {
+  if (!dragging) return
+  const n = nodes.find(x => x.id === dragging.id)
+  n.x = dragging.x0 + (e.clientX - dragging.sx)
+  n.y = dragging.y0 + (e.clientY - dragging.sy)
+  const el = document.querySelector(`.node[data-id="${n.id}"]`)
+  el.style.left = n.x + 'px'; el.style.top = n.y + 'px'
+  drawWires()
+})
+document.addEventListener('mouseup', () => { dragging = null })
+
+// ── 连线 ──
+let linking = null
+document.addEventListener('mousedown', e => {
+  if (e.button !== 0) return
+  const p = e.target.closest('.port.out')
+  if (!p) return
+  e.preventDefault(); e.stopPropagation()
+  linking = { from: Number(p.dataset.node) }
+  const s = document.getElementById('stage')
+  let tmp = document.getElementById('tempWire')
+  if (!tmp) {
+    tmp = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    tmp.id = 'tempWire'; tmp.setAttribute('class', 'temp')
+    document.getElementById('wires').appendChild(tmp)
+  }
+})
+document.addEventListener('mousemove', e => {
+  if (!linking) return
+  const tmp = document.getElementById('tempWire'); if (!tmp) return
+  const layer = document.getElementById('layer')
+  const a = layer.querySelector(`.port.out[data-node="${linking.from}"]`)
+  const pa = portCenter(a)
+  const sr = document.getElementById('stage').getBoundingClientRect()
+  const mx = e.clientX - sr.left, my = e.clientY - sr.top
+  const dx = Math.max(50, Math.abs(mx - pa.right) / 2)
+  tmp.setAttribute('d', `M ${pa.right} ${pa.y} C ${pa.right + dx} ${pa.y}, ${mx - dx} ${my}, ${mx} ${my}`)
+})
+document.addEventListener('mouseup', e => {
+  if (!linking) return
+  const tmp = document.getElementById('tempWire'); if (tmp) tmp.remove()
+  const el = document.elementFromPoint(e.clientX, e.clientY)
+  const t = el && el.closest ? el.closest('.port.in') : null
+  if (t) {
+    const to = Number(t.dataset.node), toPort = t.dataset.port
+    if (to !== linking.from) {
+      edges = edges.filter(x => !(x.to === to && x.toPort === toPort))
+      edges.push({ id: nextEdge++, from: linking.from, to, toPort })
+    }
+  }
+  linking = null
+  render()
+})
+
+window.addEventListener('resize', () => drawWires())
+
+// ── 鼠标中键拖动画布（滚 viewport） ──
+;(function initPan() {
+  const vp = document.getElementById('viewport')
+  let pan = null
+  vp.addEventListener('mousedown', e => {
+    if (e.button !== 1) return
+    e.preventDefault()
+    pan = { sx: e.clientX, sy: e.clientY, sl: vp.scrollLeft, st: vp.scrollTop }
+  })
+  window.addEventListener('mousemove', e => {
+    if (!pan) return
+    vp.scrollLeft = pan.sl - (e.clientX - pan.sx)
+    vp.scrollTop = pan.st - (e.clientY - pan.sy)
+  })
+  window.addEventListener('mouseup', e => { if (e.button === 1) pan = null })
+  vp.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault() })
+})()
+
+// ── 侧栏：收起/展开 + 拖动调宽 ──
+;(function initSidebar() {
+  const sb = document.getElementById('sidebar')
+  const tg = document.getElementById('sideToggle')
+  const hd = document.getElementById('sideHandle')
+  let sideW = Number(localStorage.getItem('petc.sideW')) || 176
+  const applyW = (w) => {
+    sideW = Math.max(120, Math.min(420, Math.round(w)))
+    sb.style.setProperty('--side-w', sideW + 'px')
+    localStorage.setItem('petc.sideW', String(sideW))
+    drawWires()
+  }
+  sb.style.setProperty('--side-w', sideW + 'px')
+  if (localStorage.getItem('petc.sideCollapsed') === '1') { sb.classList.add('collapsed'); tg.textContent = '»' }
+  tg.addEventListener('click', () => {
+    const c = sb.classList.toggle('collapsed')
+    tg.textContent = c ? '»' : '«'
+    localStorage.setItem('petc.sideCollapsed', c ? '1' : '0')
+    setTimeout(drawWires, 30)
+  })
+  let drag = null
+  hd.addEventListener('mousedown', (e) => { drag = { sx: e.clientX, w0: sb.getBoundingClientRect().width }; e.preventDefault(); e.stopPropagation() })
+  window.addEventListener('mousemove', (e) => { if (!drag) return; applyW(drag.w0 + (e.clientX - drag.sx)) })
+  window.addEventListener('mouseup', () => { drag = null })
+})()
+
+
+// ── input 批量导入（一个文件一个信号，一行一拍）+ 底部结果栏 ──
+let batchSignals = null   // {信号名: [每拍的值, ...]}
+let batch = null          // {names, n, results}
+
+async function onImportFile(ev) {
+  const files = Array.from(ev.target.files || [])
+  if (!files.length) return
+  const sig = Object.assign({}, batchSignals || {})
+  for (const f of files) {
+    const name = f.name.replace(/\.[^.]+$/, '')
+    const text = await f.text()
+    sig[name] = text.split(/\r?\n/).map(s => s.trim()).filter(s => s !== '')
+  }
+  ev.target.value = ''
+  batchSignals = sig
+  await runBatch()
+}
+
+async function runBatch() {
+  if (!batchSignals) return
+  const inputs = nodes.filter(n => n.type === 'input')
+  const loaded = inputs.filter(n => batchSignals[n.name || ''])
+  if (!loaded.length) {
+    alert('导入的文件名对不上任何 input 的名字。\n文件：' + Object.keys(batchSignals).join(', ') + '\ninput：' + inputs.map(n => n.name || '(无名)').join(', '))
+    batch = null; renderBottom(); return
+  }
+  const n = Math.max(...loaded.map(x => batchSignals[x.name].length))
+  const results = []
+  for (let i = 0; i < n; i++) {
+    const ns = nodes.map(nd => {
+      if (nd.type !== 'input') return nd
+      const arr = batchSignals[nd.name || '']
+      if (!arr || i >= arr.length) return nd
+      const v = arr[i].trim()
+      if (v === '' || v === '-') return nd
+      return { ...nd, value: v }
+    })
+    results.push(await evalNodes(ns, edges))
+  }
+  batch = { names: loaded.map(x => x.name), n, results }
+  renderBottom()
+}
+
+function renderBottom() {
+  const info = document.getElementById('batchInfo')
+  const tbl = document.getElementById('btable')
+  if (!batch) { info.textContent = '还没有导入（一个文件一个信号，文件名 = input 的名字，一行一拍）'; tbl.innerHTML = ''; return }
+  info.textContent = `共 ${batch.n} 拍 · 已导入：${batch.names.join(', ')}`
+  const heads = '<tr><th>拍</th>' + nodes.map(n => {
+    const label = (n.type === 'input' ? ('输入 ' + (n.name || '')) : TITLES[n.type]) + ' #' + n.id
+    return `<th>${esc(label)}</th>`
+  }).join('') + '</tr>'
+  const bodyHtml = Array.from({ length: batch.n }, (_, i) => {
+    const res = batch.results[i] || {}
+    return '<tr><td class="idx">' + (i + 1) + '</td>' + nodes.map(n => {
+      const r = res[n.id]
+      if (!r || r.error) return `<td style="${r ? 'color:#ff8888' : ''}">${r ? '⚠' : ''}</td>`
+      return `<td title="${esc(r.hex + ' · ' + r.bin)}">${esc(r.value)}</td>`
+    }).join('') + '</tr>'
+  }).join('')
+  tbl.innerHTML = heads + bodyHtml
+}
+
+
+// ── AI 识图生成工作流（可选）：OpenAI 兼容 /chat/completions ──
+const AI_SYSTEM_PROMPT = `你是 PolarExpressToolChain 的工作流生成器。用户给出一张图（可以是流程图、规格说明、RTL 代码片段、表格），你要把它翻译成这个工具的节点图 JSON。
+
+只输出一个 JSON 对象，不要解释，不要 markdown 围栏。格式：
+{"nodes":[{"id":1,"type":"input","name":"din","w":24,"signed":true,"radix":"dec","value":"0","x":40,"y":40},...],"edges":[{"from":1,"to":2,"toPort":"in"},...],"notes":"可选：图上有什么没法用下面的节点表示的"}
+
+可用节点类型（只能用这些，type 写小写）：
+1. "input"  输入信号：w(位宽), signed(bool), radix("dec"|"hex"|"bin"), value(初值字符串), name(信号名，和图上名字一致)。它没有输入口。
+2. "sat"    饱和：w, signed, sym(true=对称饱和 ±(2^(w-1)-1)；false=非对称 -2^(w-1)..2^(w-1)-1)。输入口 "in"。
+3. "rnd"    舍入：w, signed, shift(右移位数), mode("RNE"就近取偶/"RNA"半值远离零/"RTZ"向零截断/"RUF"向+∞/"RDF"向−∞)。输入口 "in"。
+4. "twos"   补码：w, signed, op("neg"取负/"not"按位取反)。输入口 "in"。
+5. "slice"  截位：hi(高位), lo(低位)（含两端，0 起，即 [hi:lo]）, signed。输入口 "in"。
+6. "sm"     原码/反码：w, signed, mode("sm"原码/"oc"反码)。输入口 "in"。
+7. "s2u"    有符号转无符号：w, signed(false), mode("mag"取绝对值/"trunc"舍高位留低w位/"cutsign"裁符号位), signbits(1 或 2)。输入口 "in"。
+8. "add"/"sub"/"mul"/"div"  加减乘除：w, signed, b(常数：B 口没接线时用)。输入口 "a" 和 "b"。
+9. "ext"    位宽扩展：w(输出位宽), signed, mode("sext"符号扩展 / "zext"零扩展)。输入口 "in"。
+
+边 edges：{"from":源节点id,"to":目标节点id,"toPort":"in"|"a"|"b"}
+- 单输入节点(2~7) toPort="in"；四则运算接 "a"，可选再接 "b"。
+- 每个输入口最多一条边；input 节点不能有入边。from 端口都是各节点的 OUT。
+- 节点 id 用整数、互不相同；x,y 是画布坐标（简单排开：每个节点 x 加 340，从 40 开始即可）。
+
+看「信号级算法结构图」的办法（典型：输入→寄存→SAT→SXT→SUM→SAT→寄存→OUT 这种数据通路）：
+- 方框就是运算，按箭头从左到右连；箭头上的字是信号名和格式。
+- 写着 "REG" / "dff 寄存" / "输入寄存" / "输出寄存" 的框只是打一拍、不改数值 → 不建节点，直通。
+- 线标注 "s16 Q1.15" → signed、16 位；"s32 Q1.31" → signed、32 位；"u1" → unsigned 1 位（控制信号，一般忽略）。Q 格式只用来定位宽/符号。
+- "SAT16 / SAT32 / clamp(x)" → sat 节点：w 取 16/32，signed 看信号标注；有写对称/非对称就设 sym，没写默认 sym=true 并在 notes 里提一句。
+- "SXT 16位→32位" → ext 节点：w=32, signed=true, mode="sext"；"ZXT" → mode="zext"。
+- "SUM / ADD (a_ext + b_ext)" → add 节点，A、B 两个输入口分别接。
+- "RND (x+1)>>1" → add（B 常数 1）→ rnd（shift=1；(x+1)>>1 先加后截，mode 可用 "RUF"）。
+- 输出端口上的 out_data 是最终结果（接到最后一个节点就行）；out_valid / out_ready / ov_flag 这类控制、握手、溢出标志 → 不建节点，写进 notes。
+- clk / rst_n → 忽略。
+
+规则：
+- 位宽/有无符号从图上的标注推断，没写就默认 w=16、signed=true。
+- 图里如果有本工具没有的运算（异或、查表等）不要硬编造类型，把它写进 notes 里。
+- 只输出 JSON。`
+
+function _aiSaveSettings() {
+  localStorage.setItem('petc.aiBase', document.getElementById('aiBase').value.trim())
+  localStorage.setItem('petc.aiKey', document.getElementById('aiKey').value.trim())
+  localStorage.setItem('petc.aiModel', document.getElementById('aiModel').value.trim())
+}
+
+function _extractJson(text) {
+  let s = String(text || '').trim()
+  s = s.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '')
+  const a = s.indexOf('{'), b = s.lastIndexOf('}')
+  if (a >= 0 && b >= 0) s = s.slice(a, b + 1)
+  return JSON.parse(s)
+}
+
+function applyWorkflow(j) {
+  const ns = (j.nodes || []).map((n, i) => Object.assign({}, n, {
+    id: Number(n.id) || i + 1,
+    x: Number.isFinite(Number(n.x)) ? Number(n.x) : 40 + (i % 4) * 360,
+    y: Number.isFinite(Number(n.y)) ? Number(n.y) : 40 + Math.floor(i / 4) * 300,
+  }))
+  const es = (j.edges || []).map((e, i) => Object.assign({}, e, { id: i + 1, from: Number(e.from), to: Number(e.to), toPort: e.toPort || 'in' }))
+  nodes = ns; edges = es
+  nextId = Math.max(0, ...ns.map(n => Number(n.id) || 0)) + 1
+  nextEdge = es.length + 1
+  render()
+}
+
+async function aiGenerate() {
+  const st = document.getElementById('aiStatus')
+  const base = document.getElementById('aiBase').value.trim()
+  const key = document.getElementById('aiKey').value.trim()
+  const model = document.getElementById('aiModel').value.trim()
+  _aiSaveSettings()
+  const f = document.getElementById('aiImg').files[0]
+  if (!base || !model) { st.textContent = '先填 base_url 和 model'; return }
+  if (!f) { st.textContent = '先选一张图片'; return }
+  st.textContent = '读取图片…'
+  const image = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(f) })
+  st.textContent = '请求模型…'
+  try {
+    const resp = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ base, key, model, system: AI_SYSTEM_PROMPT, text: '请根据这张图生成工作流 JSON。', image }) })
+    const j = await resp.json()
+    if (!j.ok) { st.textContent = '失败：' + (j.error || '未知'); return }
+    const wf = _extractJson(j.content)
+    applyWorkflow(wf)
+    st.textContent = '生成好了：' + (wf.nodes || []).length + ' 个节点' + (wf.notes ? '\n' + wf.notes : '')
+  } catch (e) { st.textContent = '失败：' + e }
+}
+
+;(function initAiSettings() {
+  const b = localStorage.getItem('petc.aiBase'), k = localStorage.getItem('petc.aiKey'), m = localStorage.getItem('petc.aiModel')
+  if (b) document.getElementById('aiBase').value = b
+  if (k) document.getElementById('aiKey').value = k
+  if (m) document.getElementById('aiModel').value = m
+})()
+
+loadDemo()
+</script>
+</body>
+</html>
