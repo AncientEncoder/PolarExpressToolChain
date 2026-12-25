@@ -127,6 +127,8 @@ def main():
         ns = [dict(x) for x in nodes0]
         for x in ns:
             nm = x.get("name")
+            if not nm and x.get("type") == "config":
+                nm = "cfg%s" % x.get("id")
             if x.get("type") == "input" and nm in sigs:
                 v = sigs[nm]
                 x["value"] = v[k] if k < len(v) else v[-1]
@@ -182,7 +184,9 @@ def build_rm_package_zip(nodes, edges, signals=None):
         cfg_lines = []
         for n in nodes:
             typ = n.get("type")
-            nm = n.get("name") or (str(typ) + str(n.get("id")))
+            nm = n.get("name")
+            if not nm:
+                nm = ("out" if typ == "output" else "cfg") + str(n.get("id"))
             if typ == "config":
                 cfg_lines.append("%s:%s" % (nm, n.get("value", "0")))
             elif typ == "output":
