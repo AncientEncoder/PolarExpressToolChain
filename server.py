@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import urllib.request
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
@@ -239,6 +240,66 @@ def build_rm_package_zip(nodes, edges, signals=None):
                    "run: python main/rm.py\n")
     return buf.getvalue()
 
+_EVAL_LOCK = threading.Lock()
+_EVAL_PROC = None
+_EVAL_STAMP = 0.0
+
+
+def _ops_stamp():
+    try:
+        st = os.path.getmtime(os.path.join(ROOT, "engine.py"))
+        od = os.path.join(ROOT, "ops")
+        for fn in os.listdir(od):
+            if fn.endswith(".py"):
+                st = max(st, os.path.getmtime(os.path.join(od, fn)))
+        return st
+    except Exception:
+        return 0.0
+
+
+def _worker_stop():
+    global _EVAL_PROC
+    if _EVAL_PROC is not None:
+        try:
+            _EVAL_PROC.kill()
+        except Exception:
+            pass
+        _EVAL_PROC = None
+
+
+def _worker_start():
+    global _EVAL_PROC, _EVAL_STAMP
+    _worker_stop()
+    _EVAL_PROC = subprocess.Popen(
+        [sys.executable, "-u", os.path.join(ROOT, "engine_worker.py")],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        text=True, encoding="utf-8", errors="replace", bufsize=1)
+    _EVAL_STAMP = _ops_stamp()
+
+
+def eval_worker(body):
+    """把一次计算交给常驻 worker 子进程（一个进程从头算到尾，省掉每次起 Python 的开销）。
+    返回 JSON bytes。ops 文件改了（mtime 变了）会自动重启 worker。"""
+    global _EVAL_PROC, _EVAL_STAMP
+    with _EVAL_LOCK:
+        try:
+            if _EVAL_PROC is None or _EVAL_PROC.poll() is not None or _ops_stamp() > _EVAL_STAMP:
+                _worker_start()
+            req = json.dumps(body, ensure_ascii=False) + "\n"
+            _EVAL_PROC.stdin.write(req)
+            _EVAL_PROC.stdin.flush()
+            line = _EVAL_PROC.stdout.readline()
+            if not line:
+                _worker_start()
+                _EVAL_PROC.stdin.write(req)
+                _EVAL_PROC.stdin.flush()
+                line = _EVAL_PROC.stdout.readline()
+            if not line:
+                return json.dumps({"ok": False, "error": "eval worker 没有输出"}, ensure_ascii=False).encode("utf-8")
+            return line.strip().encode("utf-8")
+        except Exception as ex:  # noqa: BLE001
+            return json.dumps({"ok": False, "error": str(ex)}, ensure_ascii=False).encode("utf-8")
+
 
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
@@ -265,19 +326,13 @@ class Handler(SimpleHTTPRequestHandler):
             elif path == "/api/export-rm":
                 payload = build_rm(body.get("nodes", []), body.get("edges", [])).encode("utf-8")
             elif path == "/api/eval-batch":
-                req = json.dumps({"nodes": body.get("nodes", []), "edges": body.get("edges", []), "rows": body.get("rows", [])}, ensure_ascii=False).encode("utf-8")
-                pb = subprocess.run([sys.executable, os.path.join(ROOT, "engine.py")], input=req, capture_output=True, timeout=120)
-                payload = pb.stdout.strip() or json.dumps({"ok": False, "error": "engine.py 没有输出：" + pb.stderr.decode("utf-8", "ignore")[:300]}, ensure_ascii=False).encode("utf-8")
+                payload = eval_worker({"nodes": body.get("nodes", []), "edges": body.get("edges", []), "rows": body.get("rows", [])})
             elif path == "/api/export-rm-package":
                 payload = build_rm_package_zip(body.get("nodes", []), body.get("edges", []), body.get("signals") or {})
                 ctype = "application/zip"
             else:
-                # 算子只留在 Python（engine.py + ops/）—— 每次起一个子进程算，改完算子刷新页面就生效
-                req = json.dumps({"nodes": body.get("nodes", []), "edges": body.get("edges", []), "state": body.get("state") or {}}, ensure_ascii=False).encode("utf-8")
-                p = subprocess.run([sys.executable, os.path.join(ROOT, "engine.py")], input=req, capture_output=True, timeout=15)
-                payload = p.stdout.strip() or json.dumps(
-                    {"ok": False, "error": "engine.py 没有输出：" + p.stderr.decode("utf-8", "ignore")[:300]},
-                    ensure_ascii=False).encode("utf-8")
+                # 算子只留在 Python（engine.py + ops/）—— 交给常驻 worker 算；改完算子文件会自动重启 worker
+                payload = eval_worker({"nodes": body.get("nodes", []), "edges": body.get("edges", []), "state": body.get("state") or {}})
         except Exception as ex:  # noqa: BLE001
             payload = json.dumps({"ok": False, "error": str(ex)}, ensure_ascii=False).encode("utf-8")
         self.send_response(200)

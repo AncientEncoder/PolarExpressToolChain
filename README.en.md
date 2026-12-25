@@ -185,3 +185,18 @@ Put a name in "Operator name" (e.g. `myfilter`) then click "Pack graph as operat
 - Stored in localStorage under `petc.customOps` — **not written into `ops/`, base operators stay clean**. Click an entry to add a node; ✎ loads its graph back into the canvas for editing (re-pack with the same name to overwrite); ✕ deletes it.
 - Works like any other node: wiring, batch, RM export (exported rm.py inlines the subgraph and the operators it uses).
 - Limitation: a state machine inside a packed subgraph does not keep state across cycles.
+
+
+## What's new (v1.2)
+
+- **Workspace tabs**: the top bar is a row of canvas tabs (independent, stored in localStorage). "＋ New workspace" clones the current canvas into a new tab; ✕ deletes it. Editing a custom operator (✎) opens its own "<name> 算子" tab.
+- **Top bar**: editable workspace name (saved with the project file) + node/wire counts + zoom controls + `?` help.
+- **Zoom**: Ctrl+wheel (centred on the cursor), top-bar − ＋, Fit. Wires/dragging/box-selection coordinates stay correct while zoomed.
+- **Box select**: left-drag on empty canvas, Shift adds; Delete / Backspace removes; Ctrl+C / Ctrl+V copies/pastes selected nodes with their internal wires (+30px cascade).
+- **Right-drag pans** the canvas; right-click after a box selection opens a menu: save as custom operator / delete selected / clear selection.
+- **Custom operators**: pack the whole graph or the current selection (exactly one output, at least one input); ✎ edits it in its own workspace tab; saving under the same name updates every node that references it; export/import the operator library as JSON; included in project files and the RM package (`main/custom_ops.json`).
+- **FSM**: the "状态表…" button on an fsm node opens a per-state table editor for the next states (★ = initial).
+- **Batch**: one request for the whole batch (`/api/eval-batch`); "Export CSV"; value search box in the bottom bar; batch imports are part of undo snapshots.
+- **Undo/redo** now also covers the custom operator library and workspace switch/new/delete (100 steps).
+- **Help**: `?` in the top bar lists all gestures and shortcuts (translated).
+- **Performance**: the server keeps one persistent Python eval worker (~7 ms per single evaluation); it restarts automatically when ops files change.

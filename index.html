@@ -895,6 +895,7 @@ function wfSnapshot() {
   try { o.customOps = JSON.parse(JSON.stringify(customOps)) } catch (e) {}
   try { o.work = JSON.parse(JSON.stringify(WORKSPACES)); o.cur = CUR_WS } catch (e) {}
   try { o.wsName = WS_NAME } catch (e) {}
+  try { o.batchSignals = batchSignals ? JSON.parse(JSON.stringify(batchSignals)) : null } catch (e) {}
   return JSON.stringify(o)
 }
 function pushUndo() { undoStack.push(wfSnapshot()); if (undoStack.length > 100) undoStack.shift(); redoStack = [] }
@@ -903,6 +904,7 @@ function applySnapshot(s) {
   nodes = o.nodes || []; edges = o.edges || []; nextId = o.nextId || 1; nextEdge = o.nextEdge || 1
   if (Array.isArray(o.customOps)) { customOps = o.customOps; saveCustomOps(); renderCustomList() }
   if (Array.isArray(o.work) && o.work.length) { WORKSPACES = o.work; CUR_WS = o.cur || o.work[0].id; WS_NAME = o.wsName || ''; try { localStorage.setItem('petc.wsName', WS_NAME) } catch (e) {} saveWorkspaces() }
+  if ('batchSignals' in o) { batchSignals = o.batchSignals || null; if (!batchSignals) { batch = null; renderBottom() } }
   render()
 }
 function undo() { if (!undoStack.length) return; redoStack.push(wfSnapshot()); applySnapshot(undoStack.pop()) }
