@@ -96,6 +96,7 @@ bug starts there.
 | `cmp` | compare | `mode`(eq/ne/lt/le/gt/ge), `b` | inputs `a`, `b`; output 1-bit 0/1; `b` falls back to constant |
 | `mux` | multiplexer | `ch`(2..8), `w`, `signed` | inputs `sel`, `d0`…`d{ch-1}`; outputs the selected channel |
 | `if` | conditional | `w`, `signed` | inputs `cond` (non-zero = true), `then`, `else` |
+| `output` | output probe | `name` | passes its input through; exported RM writes `dbg/<name>.txt`, delay via `<name>_dly` in config |
 
 Square and square root are **integer operations** with full-width results by default. To truncate, untick "Auto width" on the node (or set `"autoW": false` in the project JSON with `w`/`signed`). Auto width: `sqr` = 2 × input width; `sqrt` = ⌈w/2⌉ for unsigned input, ⌊w/2⌋ + 1 for signed input (signedness follows the input). `sqrt` returns only the integer part and does not add fractional bits; to take the square root of a Q-format value, first `shl` the radicand left by `2n` bits (`n` = number of fractional bits), then apply `sqrt`; the result keeps the same Q format.
 
@@ -157,3 +158,18 @@ start.bat / start.sh  launchers
 ## License
 
 **MIT-NC** = MIT License, **No-Claude**. See [LICENSE](LICENSE).
+
+## Export RM package
+
+Sidebar → "Export RM package" → `PolarExpressRM.zip`:
+
+```
+PolarExpressRM/
+  main/rm.py           self-contained RM
+  main/config.txt      config signals + output delays
+  input/<signal>.txt   one file per signal, one value per line (loaded signals included)
+  dbg/<output>.txt     created by running; one file per output node
+```
+
+`main/config.txt`: one `name:value` per line — `cfg1:100` (config node value), `out1_dly:2` (delay in cycles for output `out1`).
+Run `python main/rm.py`: each input line is a cycle; outputs are written to `dbg/<name>.txt` (delayed by `dly`, zero-padded at the front).

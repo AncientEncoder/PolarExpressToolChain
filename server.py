@@ -82,6 +82,129 @@ def build_rm(nodes, edges):
 
 
 
+# ─────────────────── package mode: input/ + dbg/ + main/config.txt ───────────────────
+PKG_MAIN_CODE = r"""
+import os
+
+
+def _load_cfg(path):
+    d = {}
+    if not os.path.exists(path):
+        return d
+    with open(path, encoding="utf-8-sig") as f:
+        for line in f:
+            s = line.strip()
+            if not s or s.startswith("#") or ":" not in s:
+                continue
+            k, v = s.split(":", 1)
+            d[k.strip()] = v.strip()
+    return d
+
+
+def main():
+    base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    input_dir = os.path.join(base, "input")
+    dbg_dir = os.path.join(base, "dbg")
+    cfg = _load_cfg(os.path.join(base, "main", "config.txt"))
+    sigs = {}
+    if os.path.isdir(input_dir):
+        for fn in sorted(os.listdir(input_dir)):
+            if fn.lower().endswith(".txt"):
+                with open(os.path.join(input_dir, fn), encoding="utf-8-sig") as f:
+                    sigs[fn[:-4]] = [l.strip() for l in f if l.strip() != ""]
+    n = max([len(v) for v in sigs.values()] or [0])
+    if n == 0:
+        print("no input files in", input_dir)
+        return
+    nodes0 = GRAPH["nodes"]
+    outputs = [x for x in nodes0 if x.get("type") == "output"]
+    out_data = {}
+    for x in outputs:
+        nm = x.get("name") or ("out%s" % x.get("id"))
+        out_data[nm] = []
+    for k in range(n):
+        ns = [dict(x) for x in nodes0]
+        for x in ns:
+            nm = x.get("name")
+            if x.get("type") == "input" and nm in sigs:
+                v = sigs[nm]
+                x["value"] = v[k] if k < len(v) else v[-1]
+            elif x.get("type") == "config" and nm in cfg:
+                x["value"] = cfg[nm]
+        res = eval_graph(ns, GRAPH["edges"])
+        for x in outputs:
+            nm = x.get("name") or ("out%s" % x.get("id"))
+            r = res.get(x["id"], {})
+            out_data[nm].append(r.get("error") if r.get("error") else str(r.get("value")))
+    os.makedirs(dbg_dir, exist_ok=True)
+    for nm, vals in out_data.items():
+        dly = 0
+        try:
+            dly = int(str(cfg.get(nm + "_dly", "0")).strip() or 0)
+        except Exception:
+            dly = 0
+        if dly < 0:
+            dly = 0
+        if dly > 0:
+            vals = (["0"] * dly + vals)[:len(vals)]
+        with open(os.path.join(dbg_dir, nm + ".txt"), "w", encoding="utf-8") as f:
+            f.write("\n".join(vals) + ("\n" if vals else ""))
+        print("%s: %d values (dly=%d) -> dbg/%s.txt" % (nm, len(vals), dly, nm))
+
+
+if __name__ == "__main__":
+    main()
+"""
+
+
+def build_rm_package(nodes, edges):
+    src = build_rm(nodes, edges)
+    idx = src.index("\ndef main():")
+    head = src[:idx]
+    return head + PKG_MAIN_CODE
+
+
+def build_rm_package_zip(nodes, edges, signals=None):
+    import io as _io
+    import zipfile
+    pkg = build_rm_package(nodes, edges)
+    root = "PolarExpressRM"
+    buf = _io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(root + "/main/rm.py", pkg)
+        cfg_lines = []
+        for n in nodes:
+            typ = n.get("type")
+            nm = n.get("name") or (str(typ) + str(n.get("id")))
+            if typ == "config":
+                cfg_lines.append("%s:%s" % (nm, n.get("value", "0")))
+            elif typ == "output":
+                cfg_lines.append("%s_dly:0" % nm)
+        z.writestr(root + "/main/config.txt", "\n".join(cfg_lines) + ("\n" if cfg_lines else ""))
+        wrote = False
+        if isinstance(signals, dict):
+            for name, vals in signals.items():
+                if not name:
+                    continue
+                arr = vals if isinstance(vals, list) else []
+                z.writestr(root + "/input/%s.txt" % name, "\n".join(str(v) for v in arr) + ("\n" if arr else ""))
+                wrote = True
+        if not wrote:
+            z.writestr(root + "/input/README.txt", "one file per signal: <signal name>.txt, one value per line (one cycle per line)\n")
+        z.writestr(root + "/dbg/.keep", "")
+        z.writestr(root + "/README.txt",
+                   "PolarExpressToolChain exported RM package\n"
+                   "\n"
+                   "layout:\n"
+                   "  main/rm.py         the RM\n"
+                   "  main/config.txt    <name>:<value> for config nodes, <output name>_dly:<n> for output delay\n"
+                   "  input/<sig>.txt    one file per input signal, one value per line\n"
+                   "  dbg/<out>.txt      output signals (written by running the RM)\n"
+                   "\n"
+                   "run: python main/rm.py\n")
+    return buf.getvalue()
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=ROOT, **kw)
@@ -95,9 +218,10 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
-        if path not in ("/api/eval", "/api/ai", "/api/export-rm"):
+        if path not in ("/api/eval", "/api/ai", "/api/export-rm", "/api/export-rm-package"):
             self.send_error(404)
             return
+        ctype = "application/json; charset=utf-8"
         try:
             n = int(self.headers.get("Content-Length", 0))
             body = json.loads(self.rfile.read(n).decode("utf-8"))
@@ -105,6 +229,9 @@ class Handler(SimpleHTTPRequestHandler):
                 payload = json.dumps(call_ai(body), ensure_ascii=False).encode("utf-8")
             elif path == "/api/export-rm":
                 payload = build_rm(body.get("nodes", []), body.get("edges", [])).encode("utf-8")
+            elif path == "/api/export-rm-package":
+                payload = build_rm_package_zip(body.get("nodes", []), body.get("edges", []), body.get("signals") or {})
+                ctype = "application/zip"
             else:
                 # 算子只留在 Python（engine.py + ops/）—— 每次起一个子进程算，改完算子刷新页面就生效
                 req = json.dumps({"nodes": body.get("nodes", []), "edges": body.get("edges", [])}, ensure_ascii=False).encode("utf-8")
@@ -115,7 +242,7 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as ex:  # noqa: BLE001
             payload = json.dumps({"ok": False, "error": str(ex)}, ensure_ascii=False).encode("utf-8")
         self.send_response(200)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         self.wfile.write(payload)

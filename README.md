@@ -111,6 +111,7 @@ python server.py          # 默认 8765 端口
 | `cmp` | 比较 | `mode`(eq/ne/lt/le/gt/ge), `b` | 输入 `a`、`b`，输出 1 位 0/1；`b` 没接线用常数 |
 | `mux` | 多路选择 | `ch`(2..8), `w`, `signed` | 输入 `sel`、`d0`…`d{ch-1}`，输出选中的通道 |
 | `if` | 条件 | `w`, `signed` | 输入 `cond`（非 0 为真）、`then`、`else` |
+| `output` | 输出 | `name` | 探针：透传输入；导出 RM 时写 `dbg/<name>.txt`，时延用 config 的 `<name>_dly` |
 
 平方和开根都是**整数运算**，默认全位宽、不截断；要截断时在节点上取消勾选「自动位宽」（或工程 JSON 里写 `"autoW": false` 并填 `w`/`signed`）。自动位宽：`sqr` = 2 × 输入位宽；`sqrt` 无符号输入 = ⌈w/2⌉，有符号输入 = ⌊w/2⌋ + 1（符号跟输入）。开根只返回整数部分，不自动补小数位；Q 格式要开根时，先用 `shl` 把被开方数左移 `2n` 位（`n` 是小数位），再开根，结果就还是同样的 Q 格式。
 
@@ -229,3 +230,24 @@ shot.png              截图
 ## License
 
 **MIT-NC** = MIT License, **No-Claude** —— 标准 MIT 许可，外加一条：Claude（Anthropic 的 AI）不得使用、复制、修改、分发本软件。全文见 [LICENSE](LICENSE)。
+
+## 导出 RM 包（给 RM 用的运行时目录）
+
+侧栏「导出 RM 包」→ 下载 `PolarExpressRM.zip`，解压后：
+
+```
+PolarExpressRM/
+  main/rm.py          # 参考模型（自包含）
+  main/config.txt     # 配置信号 + 输出时延
+  input/<信号名>.txt   # 一个文件一个信号，一行一拍（导出时把已导入的信号带上）
+  dbg/<输出名>.txt     # 运行后生成，一个输出节点一个文件
+```
+
+`main/config.txt` 每行一条 `名称:值`：
+
+```
+cfg1:100        # config 节点的值（一直生效）
+out1_dly:2      # 输出节点 out1 的时延（拍）
+```
+
+运行 `python main/rm.py`：读 input 的每一行作为一拍，按 config 覆盖 config 节点，算完把每个 output 节点的值写到 `dbg/<输出名>.txt`（一行一拍；时延 dly 表示整体后移 dly 拍，前面补 0）。
