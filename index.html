@@ -127,9 +127,11 @@
   .grp-body { display: flex; flex-direction: column; gap: 6px; }
   body.light details.grp { border-color: #d3dbe6; }
   body.light details.grp > summary { color: #3d5670; }
-  .custom-item { display: flex; gap: 4px; margin-bottom: 4px; }
-  .custom-item button { flex: 1; }
-  .custom-item button.cx { flex: 0 0 auto; width: 22px; text-align: center; }
+  .grp-body > label { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .grp-body > label input { width: 100%; }
+  #sidebar .custom-item { display: flex; gap: 4px; margin-bottom: 4px; align-items: stretch; }
+  #sidebar .custom-item button { flex: 1 1 auto; width: auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #sidebar .custom-item button.cx { flex: 0 0 auto; width: 24px; padding: 0; text-align: center; }
 </style>
 </head>
 <body>
@@ -861,7 +863,7 @@ function saveCustomOps() { try { localStorage.setItem('petc.customOps', JSON.str
 function titleOf(n) { if (n.type === 'custom') return (n.custom && n.custom.name) || '自定义'; return TITLES[n.type] || n.type }
 function renderCustomList() {
   const el = document.getElementById('customList'); if (!el) return
-  el.innerHTML = customOps.map((c, i) => `<div class="custom-item"><button onclick="addCustomNodeAt(${i})">＋ ${esc(c.name)}</button><button class="cx" onclick="delCustom(${i})">✕</button></div>`).join('')
+  el.innerHTML = customOps.map((c, i) => `<div class="custom-item"><button onclick="addCustomNodeAt(${i})" title="${esc(c.name)}">＋ ${esc(c.name)}</button><button class="cx" title="编辑" onclick="editCustom(${i})">✎</button><button class="cx" onclick="delCustom(${i})">✕</button></div>`).join('')
 }
 function addCustomNodeAt(i) {
   const def = customOps[i]; if (!def) return
@@ -869,6 +871,16 @@ function addCustomNodeAt(i) {
   const k = nodes.length
   const nn = { id: nextId++, x: 40 + (k % 4) * 360, y: 40 + Math.floor(k / 4) * 300, type: 'custom', custom: JSON.parse(JSON.stringify(def)) }
   nodes.push(nn); render()
+}
+function editCustom(i) {
+  const def = customOps[i]; if (!def) return
+  pushUndo()
+  nodes = JSON.parse(JSON.stringify(def.nodes || []))
+  edges = JSON.parse(JSON.stringify(def.edges || []))
+  nextId = Math.max(0, ...nodes.map(n => Number(n.id) || 0)) + 1
+  nextEdge = Math.max(0, ...edges.map(e => Number(e.id) || 0)) + 1
+  const inp = document.getElementById('packName'); if (inp) inp.value = def.name
+  render()
 }
 function delCustom(i) {
   if (!customOps[i]) return
