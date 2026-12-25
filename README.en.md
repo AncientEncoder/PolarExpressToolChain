@@ -57,6 +57,7 @@ Only the Python 3 standard library — nothing to compile.
 - **Sidebar**: `«` collapses/expands; drag its right edge to resize (120–420px); saved in localStorage.
 - **Undo / redo**: buttons or Ctrl+Z / Ctrl+Y.
 - **Autosave** to localStorage (survives refresh); **Save / Open project** as `polar-workflow.json`.
+- **Export RM.py**: exports the current graph (with the operator sources inlined) as a self-contained Python reference model — run `python rm.py`, or override inputs with `echo {"in1":"100"} | python rm.py`.
 - Each node shows **decimal**, **hex** and **binary**; hover for hex/bin.
 - Language switch (中文 / English / Русский) at the top of the sidebar.
 
