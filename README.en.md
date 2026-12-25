@@ -200,3 +200,9 @@ Put a name in "Operator name" (e.g. `myfilter`) then click "Pack graph as operat
 - **Undo/redo** now also covers the custom operator library and workspace switch/new/delete (100 steps).
 - **Help**: `?` in the top bar lists all gestures and shortcuts (translated).
 - **Performance**: the server keeps one persistent Python eval worker (~7 ms per single evaluation); it restarts automatically when ops files change.
+
+- **Multi-output nodes**: `split` cuts a value at bit `at` into `hi` / `lo` outputs; edges carry `fromPort` (default `out`).
+- **Batch waveform**: bottom-bar "Waveform" shows a step waveform per cycle; "Export VCD".
+- **Export PNG** (rendered by html2canvas, cropped to the nodes' bounding box) and **Share link** (`#g=…` restores the graph on open).
+- **Template library**: 5 built-in templates (round chain / FSM / MUX+IF / split / sqr→sqrt) + "Save graph as template".
+- **AI text input**: paste a spec text instead of an image.

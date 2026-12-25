@@ -54,6 +54,8 @@ def step(n, res, incoming, cur):
     src = incoming.get("cond" + str(cur))
     if src is None:
         return cur
+    if isinstance(src, (tuple, list)):
+        src = src[0] if src else None
     r = res.get(src)
     if not r or r.get("error"):
         return cur

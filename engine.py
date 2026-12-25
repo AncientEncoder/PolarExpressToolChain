@@ -54,13 +54,23 @@ class Ctx:
         return int((self.state or {}).get(self.node.get("id"), default))
 
     def inp(self, port):
-        """上游节点的结果（没接 / 上游出错 → None）"""
+        """上游节点的结果（没接 / 上游出错 → None）。支持多输出节点（fromPort 选输出口）"""
         src = self._incoming.get(port)
         if src is None:
             return None
-        r = self._res.get(src)
+        if isinstance(src, (tuple, list)):
+            sid, fp = src[0], (src[1] if len(src) > 1 else "out")
+        else:
+            sid, fp = src, "out"
+        r = self._res.get(sid)
         if not r or r.get("error"):
             return None
+        outs = r.get("outs")
+        if outs is not None:
+            rr = outs.get(fp)
+            if rr is None or rr.get("error"):
+                return None
+            return rr
         return r
 
     def val(self, rec):
@@ -87,7 +97,7 @@ def eval_graph(nodes, edges, state=None):
     incoming = {n["id"]: {} for n in nodes}
     for e in edges:
         if e.get("to") in incoming:
-            incoming[e["to"]][e.get("toPort", "in")] = e.get("from")
+            incoming[e["to"]][e.get("toPort", "in")] = (e.get("from"), e.get("fromPort") or "out")
 
     indeg = {n["id"]: 0 for n in nodes}
     for e in edges:
@@ -117,15 +127,25 @@ def eval_graph(nodes, edges, state=None):
                 if op is None:
                     raise ValueError("未知节点 " + str(typ))
                 out = op.compute(n, Ctx(res, incoming[i], st, n))
-            raw = int(out["raw"])
-            w = int(out["w"])
-            signed = bool(out["signed"])
-            info = out.get("info", "")
-            f = _util.fmt(raw, w)
-            res[i] = {"raw": raw, "w": w, "signed": signed,
-                      "value": str(_util.to_signed(raw, w) if signed else raw),
-                      "info": info, "hex": f["hex"], "bin": f["bin"],
-                      "unsigned": f["unsigned"]}
+            if "outs" in out:
+                mi = {}
+                for oname, oo in out["outs"].items():
+                    r2 = int(oo["raw"]); w2 = int(oo["w"]); sg = bool(oo["signed"])
+                    f2 = _util.fmt(r2, w2)
+                    mi[oname] = {"raw": r2, "w": w2, "signed": sg,
+                                 "value": str(_util.to_signed(r2, w2) if sg else r2),
+                                 "info": oo.get("info", ""), "hex": f2["hex"], "bin": f2["bin"], "unsigned": f2["unsigned"]}
+                res[i] = {"multi": True, "outs": mi, "info": out.get("info", "")}
+            else:
+                raw = int(out["raw"])
+                w = int(out["w"])
+                signed = bool(out["signed"])
+                info = out.get("info", "")
+                f = _util.fmt(raw, w)
+                res[i] = {"raw": raw, "w": w, "signed": signed,
+                          "value": str(_util.to_signed(raw, w) if signed else raw),
+                          "info": info, "hex": f["hex"], "bin": f["bin"],
+                          "unsigned": f["unsigned"]}
         except Exception as ex:  # noqa: BLE001
             res[i] = {"error": str(ex)}
 
@@ -143,6 +163,9 @@ def eval_graph(nodes, edges, state=None):
     for r in res.values():
         if isinstance(r.get("raw"), int):
             r["raw"] = str(r["raw"])
+        for oo in (r.get("outs") or {}).values():
+            if isinstance(oo.get("raw"), int):
+                oo["raw"] = str(oo["raw"])
     return res
 
 
