@@ -91,6 +91,10 @@ bug starts there.
 | `sqrt` | square root SQRT | `autoW` (default true), `w`, `signed` | single input port `in`: `⌊√a⌋` (integer floor); `a < 0` is an error. **Auto width by default**: just enough bits, no truncation; `w`/`signed` only apply when `autoW: false` |
 | `and` `or` `xor` | bitwise | `w`, `signed`, `b` | two input ports `a`/`b`, constant fallback |
 | `shl` `shr` | shift left / logical right | `w`, `signed`, `sh` | `a << sh` / `a >> sh` |
+| `config` | config | `w`, `signed`, `radix`, `value`, `name` | a constant that always applies (not swept by batch import) |
+| `cmp` | compare | `mode`(eq/ne/lt/le/gt/ge), `b` | inputs `a`, `b`; output 1-bit 0/1; `b` falls back to constant |
+| `mux` | multiplexer | `ch`(2..8), `w`, `signed` | inputs `sel`, `d0`…`d{ch-1}`; outputs the selected channel |
+| `if` | conditional | `w`, `signed` | inputs `cond` (non-zero = true), `then`, `else` |
 
 Square and square root are **integer operations** with full-width results by default. To truncate, untick "Auto width" on the node (or set `"autoW": false` in the project JSON with `w`/`signed`). Auto width: `sqr` = 2 × input width; `sqrt` = ⌈w/2⌉ for unsigned input, ⌊w/2⌋ + 1 for signed input (signedness follows the input). `sqrt` returns only the integer part and does not add fractional bits; to take the square root of a Q-format value, first `shl` the radicand left by `2n` bits (`n` = number of fractional bits), then apply `sqrt`; the result keeps the same Q format.
 
