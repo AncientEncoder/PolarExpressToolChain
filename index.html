@@ -152,6 +152,11 @@
 
   .drag-ghost { position: fixed; pointer-events: none; background: #1f2a3a; border: 1px dashed #6ea8d8; color: #cfe3ff; padding: 2px 8px; border-radius: 6px; font-size: 12px; z-index: 9999; opacity: .85; white-space: nowrap; }
   body.light .drag-ghost { background: #eef3fa; border-color: #7fa9d0; color: #1f3a5a; }
+
+  .node.sel { border-color: #6ea8d8; box-shadow: 0 0 0 2px rgba(110,168,216,.55); }
+  .marquee { position: absolute; border: 1px dashed #6ea8d8; background: rgba(110,168,216,.14); z-index: 50; pointer-events: none; }
+  body.light .node.sel { border-color: #2f7fb5; box-shadow: 0 0 0 2px rgba(47,127,181,.35); }
+  body.light .marquee { border-color: #2f7fb5; background: rgba(47,127,181,.10); }
 </style>
 </head>
 <body>
@@ -486,7 +491,7 @@ async function render() {
     if (n.type === 'fsm') params += `<label>状态数 <input type="number" min="2" max="16" value="${n.n}" onchange="update(${n.id},'n',Math.max(2,Math.min(16,Number(this.value)||2)))"></label><label>初始 <input type="number" min="0" max="15" value="${n.init}" onchange="update(${n.id},'init',Math.max(0,Number(this.value)||0))"></label><label>下一状态 <input type="text" style="width:70px" value="${esc(n.next || '')}" onchange="update(${n.id},'next',this.value)"></label>`
     if (n.type === 'mux') params += `<label>通道数 <input type="number" min="2" max="8" value="${n.ch}" onchange="update(${n.id},'ch',Math.max(2,Math.min(8,Number(this.value)||2)))"></label>`
     if (['add','sub','mul','div','and','or','xor','cmp'].includes(n.type)) params += `<label>B 常数 <input type="text" style="width:70px" value="${esc(n.b)}" onchange="update(${n.id},'b',this.value)"></label>`
-    const cls = r.error ? 'err' : ''
+    const cls = (r.error ? 'err' : '') + (selectedNodes.has(n.id) ? ' sel' : '')
     const infoText = n.type === 'rnd' ? ('右移 ' + n.shift + ' · ' + (RND_LABEL[n.mode] || n.mode)) : (r.info || '')
     return `<div class="node ${cls}" data-id="${n.id}" style="left:${n.x}px; top:${n.y}px">${portHtml(n)}
       <div class="head"><span class="tag">${(n.type === 'input' || n.type === 'config' || n.type === 'output') && n.name ? esc(n.name) : titleOf(n)} #${n.id}</span><span class="info">${r.error ? '' : esc(infoText)}</span><button class="del" onclick="removeNode(${n.id})">✕</button></div>
@@ -1072,6 +1077,86 @@ function delWorkspaceAt(i) {
     else if (d.kind === 'custom') addCustomNodeAt(d.index, { x, y })
   })
   window.addEventListener('click', e => { if (suppressClick) { e.stopPropagation(); e.preventDefault() } }, true)
+})()
+
+
+// ── 框选 / Delete 删除 / Ctrl+C, V 复制粘贴 ──
+let selectedNodes = new Set()
+let clipNodes = null, clipEdges = null
+function applySelection() {
+  document.querySelectorAll('#layer .node').forEach(el => el.classList.toggle('sel', selectedNodes.has(Number(el.dataset.id))))
+}
+;(function initMarquee() {
+  const vp = document.getElementById('viewport')
+  const stage = document.getElementById('stage')
+  let marq = null
+  function move(e) {
+    if (!marq) return
+    const dx = e.clientX - marq.sx, dy = e.clientY - marq.sy
+    if (!marq.el && Math.abs(dx) < 4 && Math.abs(dy) < 4) return
+    if (!marq.el) { marq.el = document.createElement('div'); marq.el.className = 'marquee'; stage.appendChild(marq.el) }
+    marq.el.style.left = (Math.min(e.clientX, marq.sx) - marq.sr.left) + 'px'
+    marq.el.style.top = (Math.min(e.clientY, marq.sy) - marq.sr.top) + 'px'
+    marq.el.style.width = Math.abs(dx) + 'px'
+    marq.el.style.height = Math.abs(dy) + 'px'
+  }
+  function up(e) {
+    window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up)
+    if (!marq) return
+    const m = marq; marq = null
+    if (!m.el) { if (selectedNodes.size) { selectedNodes.clear(); applySelection() } return }
+    const r = m.el.getBoundingClientRect()
+    m.el.remove()
+    const hit = new Set()
+    document.querySelectorAll('#layer .node').forEach(el => {
+      const b = el.getBoundingClientRect()
+      if (b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top) hit.add(Number(el.dataset.id))
+    })
+    if (e.shiftKey) { for (const id of hit) selectedNodes.add(id) } else { selectedNodes = hit }
+    applySelection()
+  }
+  vp.addEventListener('mousedown', e => {
+    if (e.button !== 0) return
+    if (e.target.closest('.node') || e.target.closest('.port') || e.target.closest('path.edge')) return
+    e.preventDefault()
+    marq = { sx: e.clientX, sy: e.clientY, sr: stage.getBoundingClientRect(), el: null }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  })
+  window.addEventListener('keydown', e => {
+    const tg = e.target
+    if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT' || tg.isContentEditable)) return
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (!selectedNodes.size) return
+      e.preventDefault()
+      pushUndo()
+      nodes = nodes.filter(n => !selectedNodes.has(n.id))
+      edges = edges.filter(e2 => !selectedNodes.has(e2.from) && !selectedNodes.has(e2.to))
+      selectedNodes.clear()
+      render()
+    } else if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'C')) {
+      if (!selectedNodes.size) return
+      clipNodes = nodes.filter(n => selectedNodes.has(n.id)).map(n => JSON.parse(JSON.stringify(n)))
+      clipEdges = edges.filter(e2 => selectedNodes.has(e2.from) && selectedNodes.has(e2.to)).map(e2 => JSON.parse(JSON.stringify(e2)))
+    } else if ((e.ctrlKey || e.metaKey) && (e.key === 'v' || e.key === 'V')) {
+      if (!clipNodes || !clipNodes.length) return
+      e.preventDefault()
+      pushUndo()
+      const map = {}
+      for (const n of clipNodes) {
+        const id = nextId++; map[n.id] = id
+        const nn = JSON.parse(JSON.stringify(n)); nn.id = id; nn.x = (n.x || 0) + 30; nn.y = (n.y || 0) + 30
+        nodes.push(nn)
+      }
+      for (const e2 of clipEdges) {
+        if (map[e2.from] === undefined || map[e2.to] === undefined) continue
+        edges.push({ id: nextEdge++, from: map[e2.from], to: map[e2.to], toPort: e2.toPort || 'in' })
+      }
+      selectedNodes = new Set(Object.values(map))
+      for (const n of clipNodes) { n.x = (n.x || 0) + 30; n.y = (n.y || 0) + 30 }
+      render()
+    }
+  })
 })()
 
 </script>
