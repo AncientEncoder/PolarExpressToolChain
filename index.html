@@ -80,11 +80,52 @@
   path.edge:hover { stroke: #ff9d9d; stroke-width: 4; }
   path.temp { fill: none; stroke: #ffd479; stroke-width: 2; stroke-dasharray: 6 4; }
   .hintbar { font-size: 12px; color: #6f7c90; padding: 2px 16px; }
+
+  /* ── light theme ── */
+  body.light { color-scheme: light; background: #f4f6f9; color: #1d2735; }
+  body.light #sidebar { background: #ffffff; border-right-color: #d3dbe6; }
+  body.light #sideHandle:hover { background: #9dbfdd; }
+  body.light #langSel { background: #ffffff; color: #223a55; border-color: #b9c8db; }
+  body.light .hint { color: #5f7085; }
+  body.light button { background: #eef3fa; color: #1f3a5a; border-color: #b9c8db; }
+  body.light button:hover { background: #dce9f7; }
+  body.light button.del { background: transparent; border-color: #e2b7b7; color: #b23a3a; }
+  body.light #bottom { background: #ffffff; border-top-color: #d3dbe6; }
+  body.light .bbar { color: #3d5670; }
+  body.light #batchInfo { color: #5f7085; }
+  body.light #btable th, body.light #btable td { border-color: #cfd8e3; }
+  body.light #btable th { background: #eaf0f8; color: #1f3a5a; }
+  body.light #btable td.idx { color: #5f7085; }
+  body.light #btable .subh { color: #5f7085; }
+  body.light .node { background: #ffffff; border-color: #b9c8db; box-shadow: 0 1px 3px rgba(30, 50, 80, .08); }
+  body.light .node.ok { border-color: #58a878; }
+  body.light .node.err { border-color: #c0504d; }
+  body.light .tag { background: #e4edf8; color: #1f3a5a; }
+  body.light .info { color: #5f7085; }
+  body.light label { color: #40526a; }
+  body.light input[type=number], body.light input[type=text], body.light select { background: #ffffff; border-color: #b9c8db; color: #1d2735; }
+  body.light .value { color: #0b62a8; }
+  body.light .hex { color: #1e7a3c; }
+  body.light .bin { color: #5b4a9a; }
+  body.light .port.out { background: #d7e9fb; color: #14507f; border-color: #7fa9d0; }
+  body.light .port.in { background: #e2f0d0; color: #35581a; border-color: #92b46c; }
+  body.light path.edge { stroke: #3f7fb5; }
+  body.light path.edge:hover { stroke: #c0392b; }
+  body.light path.temp { stroke: #c98a00; }
+  body.light .bulk { background: #f5f8fc; border-color: #d3dbe6; }
+  body.light .bulk textarea { background: #ffffff; color: #1d2735; border-color: #b9c8db; }
+  body.light .bulk summary { color: #3d5670; }
+  body.light .brand { background: #10171f; border-radius: 10px; padding: 4px 6px; }
+  body.light .result.error { color: #c0392b; }
+  body.light td.badcell { color: #c0392b; }
+  #sidebar #themeToggle { width: 24px; padding: 0; text-align: center; font-size: 13px; line-height: 1.5; flex: 0 0 auto; }
+  #sidebar.collapsed #themeToggle { display: none; }
+  .side-top { gap: 4px; }
 </style>
 </head>
 <body>
 <aside id="sidebar">
-  <div class="side-top"><select id="langSel" onchange="setLang(this.value)"><option value="zh">中文</option><option value="en">English</option><option value="ru">Русский</option></select><button id="sideToggle" title="收起/展开侧栏">«</button></div>
+  <div class="side-top"><select id="langSel" onchange="setLang(this.value)"><option value="zh">中文</option><option value="en">English</option><option value="ru">Русский</option></select><button id="themeToggle" onclick="toggleTheme()" title="深色 / 浅色">☀</button><button id="sideToggle" title="收起/展开侧栏">«</button></div>
   <div class="side-inner">
     <div class="brand"><img src="logo.svg" alt="PolarExpressToolChain"></div>
     <div class="hint">拖标题栏移动节点<br>OUT 拖到 IN 连线<br>点线删除</div>
@@ -348,7 +389,7 @@ async function render() {
     const r = res[n.id] || { error: '?' }
     let body = ''
     if (r.error) {
-      body = `<div class="result" style="color:#ff8888">⚠ ${esc(r.error)}</div>`
+      body = `<div class="result error">⚠ ${esc(r.error)}</div>`
     } else {
       body = `<div class="result"><span class="value">${r.value}</span>  <span class="hex">${r.hex}</span>  <span class="bin">${r.bin}</span></div>`
     }
@@ -608,7 +649,7 @@ function renderBottom() {
     const res = batch.results[i] || {}
     return '<tr><td class="idx">' + (i + 1) + '</td>' + nodes.map(n => {
       const r = res[n.id]
-      if (!r || r.error) return `<td style="${r ? 'color:#ff8888' : ''}">${r ? '⚠' : ''}</td>`
+      if (!r || r.error) return `<td class="badcell">${r ? '⚠' : ''}</td>`
       return `<td title="${esc(r.hex + ' · ' + r.bin)}">${esc(r.value)}</td>`
     }).join('') + '</tr>'
   }).join('')
@@ -824,6 +865,16 @@ function packCustom() {
   alert('已保存自定义算子：' + nm)
 }
 ;(function initCustom() { renderCustomList() })()
+
+
+// ── 浅色 / 深色主题 ──
+let THEME = (function () { try { return localStorage.getItem('petc.theme') || 'dark' } catch (e) { return 'dark' } })()
+function applyTheme() {
+  document.body.classList.toggle('light', THEME === 'light')
+  const b = document.getElementById('themeToggle'); if (b) b.textContent = THEME === 'light' ? '🌙' : '☀'
+}
+function toggleTheme() { THEME = THEME === 'light' ? 'dark' : 'light'; try { localStorage.setItem('petc.theme', THEME) } catch (e) {} applyTheme() }
+;(function initTheme() { applyTheme() })()
 
 </script>
 </body>

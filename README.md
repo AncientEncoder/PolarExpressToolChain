@@ -58,6 +58,7 @@ python server.py          # 默认 8765 端口
 - **侧栏**：`«` 收起 / 展开；右边缘可以拖动调宽（120~420px）；这些状态存 localStorage。
 - **撤销 / 重做**：侧栏按钮，或 Ctrl+Z / Ctrl+Y。
 - **自动保存**：每次改动自动存 localStorage，刷新不丢。
+- **浅色主题**：侧栏顶部 ☀/🌙 切换（存 localStorage）。
 - **保存 / 打开工程文件**：导出 `polar-workflow.json`，也可以再读回来。
 - **导出 RM.py**：把当前图（含用到的算子源码）导成一个自包含的 Python 参考模型——`python rm.py` 直接跑，`echo {"in1":"100"} | python rm.py` 可以覆盖输入值。
 - 侧栏的按钮可以加节点；「示例」载入一条演示链路；「清空」清空画布。
