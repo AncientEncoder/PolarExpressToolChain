@@ -97,6 +97,7 @@ bug starts there.
 | `mux` | multiplexer | `ch`(2..8), `w`, `signed` | inputs `sel`, `d0`…`d{ch-1}`; outputs the selected channel |
 | `if` | conditional | `w`, `signed` | inputs `cond` (non-zero = true), `then`, `else` |
 | `output` | output probe | `name` | passes its input through; exported RM writes `dbg/<name>.txt`, delay via `<name>_dly` in config |
+| `fsm` | state machine | `n`(2..16 states), `init`, `next`(comma-separated next states), `w` | inputs `cond0..cond{n-1}`: in state i, cond{i} non-zero → next[i], else stay. Advances cycle by cycle |
 
 Square and square root are **integer operations** with full-width results by default. To truncate, untick "Auto width" on the node (or set `"autoW": false` in the project JSON with `w`/`signed`). Auto width: `sqr` = 2 × input width; `sqrt` = ⌈w/2⌉ for unsigned input, ⌊w/2⌋ + 1 for signed input (signedness follows the input). `sqrt` returns only the integer part and does not add fractional bits; to take the square root of a Q-format value, first `shl` the radicand left by `2n` bits (`n` = number of fractional bits), then apply `sqrt`; the result keeps the same Q format.
 

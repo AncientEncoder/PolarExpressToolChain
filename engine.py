@@ -41,9 +41,17 @@ OPS = load_ops()
 class Ctx:
     """给算子用的上下文：上游结果 + 小工具"""
 
-    def __init__(self, res, incoming):
+    def __init__(self, res, incoming, state=None, node=None):
         self._res = res
         self._incoming = incoming
+        self.state = state
+        self.node = node
+
+    def cur_state(self, default=0):
+        """状态机节点的当前状态（单拍评估时没有 state → default）"""
+        if self.node is None:
+            return default
+        return int((self.state or {}).get(self.node.get("id"), default))
 
     def inp(self, port):
         """上游节点的结果（没接 / 上游出错 → None）"""
@@ -66,8 +74,16 @@ class Ctx:
     mask = staticmethod(_util.mask)
 
 
-def eval_graph(nodes, edges):
-    """返回 {id: {raw, w, signed, value, info, hex, bin, unsigned} | {error}}"""
+def eval_graph(nodes, edges, state=None):
+    """返回 {id: {raw, w, signed, value, info, hex, bin, unsigned} | {error}}
+    state: 上一拍的状态机状态 {节点id: 状态}；fsm 节点的结果里带 fsm_state = 下一状态。"""
+    st = {}
+    if state:
+        for k, v in state.items():
+            try:
+                st[int(k)] = int(v)
+            except Exception:
+                pass
     incoming = {n["id"]: {} for n in nodes}
     for e in edges:
         if e.get("to") in incoming:
@@ -96,7 +112,7 @@ def eval_graph(nodes, edges):
             op = OPS.get(n.get("type"))
             if op is None:
                 raise ValueError("未知节点 " + str(n.get("type")))
-            out = op.compute(n, Ctx(res, incoming[i]))
+            out = op.compute(n, Ctx(res, incoming[i], st, n))
             raw = int(out["raw"])
             w = int(out["w"])
             signed = bool(out["signed"])
@@ -112,6 +128,14 @@ def eval_graph(nodes, edges):
     for n in nodes:
         if n["id"] not in res:
             res[n["id"]] = {"error": "在环路里 / 无法计算"}
+    for n in nodes:
+        if n.get("type") == "fsm" and "error" not in res.get(n["id"], {}):
+            cur = st.get(n["id"], OPS["fsm"].init_state(n))
+            try:
+                nxt = OPS["fsm"].step(n, res, incoming[n["id"]], cur)
+            except Exception:  # noqa: BLE001
+                nxt = cur
+            res[n["id"]]["fsm_state"] = nxt
     for r in res.values():
         if isinstance(r.get("raw"), int):
             r["raw"] = str(r["raw"])
@@ -127,7 +151,7 @@ def _cli():
         pass
     data = json.load(sys.stdin)
     try:
-        res = eval_graph(data.get("nodes", []), data.get("edges", []))
+        res = eval_graph(data.get("nodes", []), data.get("edges", []), data.get("state"))
         sys.stdout.write(json.dumps({"ok": True, "results": res}, ensure_ascii=False))
     except Exception as ex:  # noqa: BLE001
         sys.stdout.write(json.dumps({"ok": False, "error": str(ex)}, ensure_ascii=False))
