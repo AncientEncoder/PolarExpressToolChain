@@ -178,7 +178,8 @@ Run `python main/rm.py`: each input line is a cycle; outputs are written to `dbg
 
 ## Custom operator (pack)
 
-"Pack graph as operator" in the sidebar: turn the current graph into a reusable node.
+The sidebar is grouped into collapsible sections: Base operators / Custom operators / Project · batch.
+Put a name in "Operator name" (e.g. `myfilter`) then click "Pack graph as operator".
 
 - Needs exactly one `output` node (the operator's output); every `input` node becomes an input port (port name = input name). `config` nodes stay inside as constants.
 - Stored in localStorage under `petc.customOps` — **not written into `ops/`, base operators stay clean**. Click an entry in the "Custom ops" list to add a node; ✕ deletes it (nodes already on the canvas keep working).
