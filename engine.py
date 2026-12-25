@@ -175,6 +175,23 @@ def _eval_custom(n, ctx):
     return {"raw": int(rr["raw"]), "w": rr["w"], "signed": rr["signed"], "info": "自定义 " + str(nm)}
 
 
+def eval_batch(nodes, edges, rows):
+    """一次算完所有拍：rows = [{"输入名": "值", ...}, ...]；状态机状态按拍接着走。"""
+    out = []
+    st = {}
+    for row in rows:
+        ns = json.loads(json.dumps(nodes))
+        for n in ns:
+            if n.get("type") == "input":
+                v = row.get(n.get("name") or "")
+                if v is not None and str(v) not in ("", "-"):
+                    n["value"] = str(v)
+        res = eval_graph(ns, edges, st)
+        st = {k: v["fsm_state"] for k, v in res.items() if isinstance(v, dict) and "fsm_state" in v}
+        out.append(res)
+    return out
+
+
 def _cli():
     """CLI 模式：stdin 读 {nodes, edges} JSON → stdout 写 {ok, results} JSON"""
     try:
@@ -184,7 +201,10 @@ def _cli():
         pass
     data = json.load(sys.stdin)
     try:
-        res = eval_graph(data.get("nodes", []), data.get("edges", []), data.get("state"))
+        if "rows" in data:
+            res = eval_batch(data.get("nodes", []), data.get("edges", []), data.get("rows", []))
+        else:
+            res = eval_graph(data.get("nodes", []), data.get("edges", []), data.get("state"))
         sys.stdout.write(json.dumps({"ok": True, "results": res}, ensure_ascii=False))
     except Exception as ex:  # noqa: BLE001
         sys.stdout.write(json.dumps({"ok": False, "error": str(ex)}, ensure_ascii=False))

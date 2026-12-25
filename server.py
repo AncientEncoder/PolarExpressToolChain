@@ -212,6 +212,20 @@ def build_rm_package_zip(nodes, edges, signals=None):
                 wrote = True
         if not wrote:
             z.writestr(root + "/input/README.txt", "one file per signal: <signal name>.txt, one value per line (one cycle per line)\n")
+        defs = []
+
+        def _collect_custom(ns):
+            for n in ns or []:
+                if n.get("type") == "custom":
+                    dd = n.get("custom")
+                    if dd:
+                        defs.append(dd)
+                    _collect_custom((dd or {}).get("nodes"))
+
+        _collect_custom(nodes)
+        if defs:
+            z.writestr(root + "/main/custom_ops.json", json.dumps(defs, ensure_ascii=False, indent=1))
+
         z.writestr(root + "/dbg/.keep", "")
         z.writestr(root + "/README.txt",
                    "PolarExpressToolChain exported RM package\n"
@@ -239,7 +253,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
-        if path not in ("/api/eval", "/api/ai", "/api/export-rm", "/api/export-rm-package"):
+        if path not in ("/api/eval", "/api/eval-batch", "/api/ai", "/api/export-rm", "/api/export-rm-package"):
             self.send_error(404)
             return
         ctype = "application/json; charset=utf-8"
@@ -250,6 +264,10 @@ class Handler(SimpleHTTPRequestHandler):
                 payload = json.dumps(call_ai(body), ensure_ascii=False).encode("utf-8")
             elif path == "/api/export-rm":
                 payload = build_rm(body.get("nodes", []), body.get("edges", [])).encode("utf-8")
+            elif path == "/api/eval-batch":
+                req = json.dumps({"nodes": body.get("nodes", []), "edges": body.get("edges", []), "rows": body.get("rows", [])}, ensure_ascii=False).encode("utf-8")
+                pb = subprocess.run([sys.executable, os.path.join(ROOT, "engine.py")], input=req, capture_output=True, timeout=120)
+                payload = pb.stdout.strip() or json.dumps({"ok": False, "error": "engine.py 没有输出：" + pb.stderr.decode("utf-8", "ignore")[:300]}, ensure_ascii=False).encode("utf-8")
             elif path == "/api/export-rm-package":
                 payload = build_rm_package_zip(body.get("nodes", []), body.get("edges", []), body.get("signals") or {})
                 ctype = "application/zip"
