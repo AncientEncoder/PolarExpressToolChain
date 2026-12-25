@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="starG" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#19b9d6"/>
+      <stop offset="1" stop-color="#00996f"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 北极星 -->
+  <path d="M256 24 l18 42 42 18 -42 18 -18 42 -18 -42 -42 -18 42 -18 z" fill="url(#starG)"/>
+
+  <!-- 字标 -->
+  <text x="256" y="238" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="96" font-weight="800" letter-spacing="2" fill="#12263f">POLAR</text>
+  <text x="256" y="330" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="96" font-weight="800" letter-spacing="2" fill="#12263f">EXPRESS</text>
+  <text x="256" y="376" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="600" letter-spacing="10" fill="#0b7f9e">TOOLCHAIN</text>
+
+  <!-- 铁轨 -->
+  <g stroke="#2f8fb0" stroke-linecap="round">
+    <line x1="30" y1="450" x2="482" y2="450" stroke-width="4" opacity="0.7"/>
+    <line x1="30" y1="472" x2="482" y2="472" stroke-width="4" opacity="0.45"/>
+  </g>
+  <g fill="#2f8fb0" opacity="0.55">
+    <rect x="42" y="450" width="4" height="22"/><rect x="86" y="450" width="4" height="22"/>
+    <rect x="130" y="450" width="4" height="22"/><rect x="174" y="450" width="4" height="22"/>
+    <rect x="218" y="450" width="4" height="22"/><rect x="262" y="450" width="4" height="22"/>
+    <rect x="306" y="450" width="4" height="22"/><rect x="350" y="450" width="4" height="22"/>
+    <rect x="394" y="450" width="4" height="22"/><rect x="438" y="450" width="4" height="22"/>
+  </g>
+
+  <!-- 小火车（朝右） -->
+  <g>
+    <!-- 车身 + 车头斜鼻子 -->
+    <rect x="48" y="422" width="120" height="34" rx="9" fill="#16324a"/>
+    <path d="M166 422 H176 Q186 426 194 440 L200 456 H166 Z" fill="#16324a"/>
+    <!-- 驾驶室 + 窗 -->
+    <rect x="70" y="400" width="52" height="24" rx="6" fill="#16324a"/>
+    <rect x="78" y="405" width="26" height="12" rx="3" fill="#dff1fb"/>
+    <!-- 烟囱 -->
+    <rect x="104" y="382" width="16" height="20" rx="3" fill="#16324a"/>
+    <!-- 车灯 -->
+    <circle cx="186" cy="440" r="5" fill="#e6a400"/>
+    <!-- 轮子 -->
+    <circle cx="86" cy="457" r="9" fill="#16324a" stroke="#1b95b3" stroke-width="3"/>
+    <circle cx="120" cy="457" r="9" fill="#16324a" stroke="#1b95b3" stroke-width="3"/>
+    <circle cx="156" cy="457" r="9" fill="#16324a" stroke="#1b95b3" stroke-width="3"/>
+  </g>
+</svg>

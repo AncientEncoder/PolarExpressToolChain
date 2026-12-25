@@ -115,7 +115,6 @@
   body.light .bulk { background: #f5f8fc; border-color: #d3dbe6; }
   body.light .bulk textarea { background: #ffffff; color: #1d2735; border-color: #b9c8db; }
   body.light .bulk summary { color: #3d5670; }
-  body.light .brand { background: #10171f; border-radius: 10px; padding: 4px 6px; }
   body.light .result.error { color: #c0392b; }
   body.light td.badcell { color: #c0392b; }
   #sidebar #themeToggle { width: 24px; padding: 0; text-align: center; font-size: 13px; line-height: 1.5; flex: 0 0 auto; }
@@ -872,6 +871,7 @@ let THEME = (function () { try { return localStorage.getItem('petc.theme') || 'd
 function applyTheme() {
   document.body.classList.toggle('light', THEME === 'light')
   const b = document.getElementById('themeToggle'); if (b) b.textContent = THEME === 'light' ? '🌙' : '☀'
+  const img = document.querySelector('.brand img'); if (img) img.src = THEME === 'light' ? 'logo-light.svg' : 'logo.svg'
 }
 function toggleTheme() { THEME = THEME === 'light' ? 'dark' : 'light'; try { localStorage.setItem('petc.theme', THEME) } catch (e) {} applyTheme() }
 ;(function initTheme() { applyTheme() })()
