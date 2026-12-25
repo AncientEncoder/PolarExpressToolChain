@@ -109,10 +109,14 @@ def eval_graph(nodes, edges, state=None):
     for i in order:
         n = byid[i]
         try:
-            op = OPS.get(n.get("type"))
-            if op is None:
-                raise ValueError("未知节点 " + str(n.get("type")))
-            out = op.compute(n, Ctx(res, incoming[i], st, n))
+            typ = n.get("type")
+            if typ == "custom":
+                out = _eval_custom(n, Ctx(res, incoming[i], st, n))
+            else:
+                op = OPS.get(typ)
+                if op is None:
+                    raise ValueError("未知节点 " + str(typ))
+                out = op.compute(n, Ctx(res, incoming[i], st, n))
             raw = int(out["raw"])
             w = int(out["w"])
             signed = bool(out["signed"])
@@ -140,6 +144,35 @@ def eval_graph(nodes, edges, state=None):
         if isinstance(r.get("raw"), int):
             r["raw"] = str(r["raw"])
     return res
+
+
+def _eval_custom(n, ctx):
+    """自定义算子（打包）节点：把内嵌的子图带着输入值算一遍，取它的 output 节点结果。"""
+    d = n.get("custom") or {}
+    subnodes = json.loads(json.dumps(d.get("nodes") or []))
+    subedges = d.get("edges") or []
+    nm = d.get("name") or "custom"
+    for sp in (d.get("inputs") or []):
+        rec = ctx.inp(sp.get("port"))
+        if rec is None:
+            raise ValueError("自定义 %s：输入 %s 没接" % (nm, sp.get("port")))
+        target = None
+        for sn in subnodes:
+            if sn.get("id") == sp.get("id"):
+                target = sn
+                break
+        if target is None:
+            continue
+        target["w"] = rec["w"]
+        target["signed"] = rec["signed"]
+        target["radix"] = "dec"
+        target["value"] = str(_util.to_signed(rec["raw"], rec["w"]) if rec["signed"] else rec["raw"])
+    subres = eval_graph(subnodes, subedges)
+    oid = d.get("output")
+    rr = subres.get(oid)
+    if not rr or "error" in rr:
+        raise ValueError((rr or {}).get("error") or ("自定义 %s 没有输出" % nm))
+    return {"raw": int(rr["raw"]), "w": rr["w"], "signed": rr["signed"], "info": "自定义 " + str(nm)}
 
 
 def _cli():

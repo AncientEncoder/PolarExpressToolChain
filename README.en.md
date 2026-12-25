@@ -174,3 +174,12 @@ PolarExpressRM/
 
 `main/config.txt`: one `name:value` per line — `cfg1:100` (config node value), `out1_dly:2` (delay in cycles for output `out1`).
 Run `python main/rm.py`: each input line is a cycle; outputs are written to `dbg/<name>.txt` (delayed by `dly`, zero-padded at the front).
+
+## Custom operator (pack)
+
+"Pack graph as operator" in the sidebar: turn the current graph into a reusable node.
+
+- Needs exactly one `output` node (the operator's output); every `input` node becomes an input port (port name = input name). `config` nodes stay inside as constants.
+- Stored in localStorage under `petc.customOps` — **not written into `ops/`, base operators stay clean**. Click an entry in the "Custom ops" list to add a node; ✕ deletes it (nodes already on the canvas keep working).
+- Works like any other node: wiring, batch, RM export (exported rm.py inlines the subgraph and the operators it uses).
+- Limitation: a state machine inside a packed subgraph does not keep state across cycles.
