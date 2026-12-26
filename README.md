@@ -95,7 +95,7 @@ python server.py          # 默认 8765 端口
 
 | 类型 | 名称 | 参数 | 口径 |
 |---|---|---|---|
-| `input` | 输入值 | `w`, `signed`, `radix`(dec/hex/bin), `value`, `name` | 可多个输入；没有输入口，只有 OUT |
+| `input` | 输入值 | `w`, `signed`, `radix`(dec/hex/bin), `value`, `name` | 可多个输入；没有输入口，只有 OUT。节点上的「延迟」框（`<name>_dly` config）让导入的波形整体后移 dly 拍、前面补 0 |
 | `sat` | 饱和 SAT | `w`, `signed`, `sym` | 有符号对称：±(2^(w−1)−1)；有符号非对称：−2^(w−1) … 2^(w−1)−1；无符号：0 … 2^w−1 |
 | `rnd` | 舍入 | `w`, `signed`, `shift`, `mode` | 右移 `shift` 位后舍入。`RNE` 就近取偶（五成双）/ `RNA` 半值远离零 / `RTZ` 向零截断 / `RUF` 向 +∞ / `RDF` 向 −∞ |
 | `twos` | 补码 | `w`, `signed`, `op` | `neg`：取负（−raw mod 2^w）/ `not`：按位取反 |
@@ -112,7 +112,7 @@ python server.py          # 默认 8765 端口
 | `cmp` | 比较 | `mode`(eq/ne/lt/le/gt/ge), `b` | 输入 `a`、`b`，输出 1 位 0/1；`b` 没接线用常数 |
 | `mux` | 多路选择 | `ch`(2..8), `w`, `signed` | 输入 `sel`、`d0`…`d{ch-1}`，输出选中的通道 |
 | `if` | 条件 | `w`, `signed` | 输入 `cond`（非 0 为真）、`then`、`else` |
-| `output` | 输出 | `name` | 探针：透传输入；时延用 config 节点的 `<name>_dly`（拍）。导出的 RM 和界面的批量结果 / CSV / 波形 / VCD 都会按它后移、前面补 0 |
+| `output` | 输出 | `name` | 探针：透传输入；节点上的「延迟」框（`<name>_dly` config）让结果整体后移 dly 拍、前面补 0。导出 RM 和界面的批量结果 / CSV / 波形 / VCD 都生效 |
 | `fsm` | 状态机 | `n`(状态数 2..16), `init`, `next`(逗号分隔的下一状态), `w` | 输入口 `cond0..cond{n-1}`：在状态 i 时 cond{i} 非 0 → 跳 next[i]，否则保持。按拍推进（批处理每一拍带状态） |
 
 平方和开根都是**整数运算**，默认全位宽、不截断；要截断时在节点上取消勾选「自动位宽」（或工程 JSON 里写 `"autoW": false` 并填 `w`/`signed`）。自动位宽：`sqr` = 2 × 输入位宽；`sqrt` 无符号输入 = ⌈w/2⌉，有符号输入 = ⌊w/2⌋ + 1（符号跟输入）。开根只返回整数部分，不自动补小数位；Q 格式要开根时，先用 `shl` 把被开方数左移 `2n` 位（`n` 是小数位），再开根，结果就还是同样的 Q 格式。
@@ -256,7 +256,7 @@ cfg1:100        # config 节点的值（一直生效）
 out1_dly:2      # 输出节点 out1 的时延（拍）
 ```
 
-运行 `python main/rm.py`：读 input 的每一行作为一拍，按 config 覆盖 config 节点，算完把每个 output 节点的值写到 `dbg/<输出名>.txt`（一行一拍；时延 dly 表示整体后移 dly 拍，前面补 0）。界面里同样的 `<输出名>_dly` 也会作用在批量结果、CSV、波形和 VCD 上；画布上的单拍值仍是组合直通，output 节点上会标出 `dly = n`。
+运行 `python main/rm.py`：读 input 的每一行作为一拍，按 config 覆盖 config 节点，算完把每个 output 节点的值写到 `dbg/<输出名>.txt`（一行一拍）。`<输入名>_dly` 表示输入波形整体后移 dly 拍、前面补 0 后再进计算链；`<输出名>_dly` 表示输出结果整体后移 dly 拍、前面补 0。界面里同样的 `<名字>_dly` 也会作用在批量结果、CSV、波形和 VCD 上；画布上的单拍值仍是组合直通，input / output 节点的「延迟」输入框直接改这个 config 节点。
 
 ## 自定义算子（打包）
 
@@ -295,3 +295,9 @@ out1_dly:2      # 输出节点 out1 的时延（拍）
 - **界面也按 `_dly` 延迟**：output 节点的时延现在在批量结果表、CSV、波形、VCD 里都生效（前面的拍补 0），和导出的 RM 包对上；画布上的 output 节点显示 `dly = n`。
 - **导出 RM 包保留时延**：config 节点里配好的 `<输出名>_dly` 会写进 `main/config.txt`，不再被默认的 `_dly:0` 覆盖。
 - **侧栏算子分类**：输入 / 输出、算术、定点 / 位宽、位运算 / 移位、控制 / 状态。
+
+## 最近新增（v1.3.2）
+
+- **input / output 节点上直接配「延迟」**：填拍数会自动创建或更新同名 config 节点 `<名字>_dly`（改节点名也会带着该 config 一起改），不再只是显示。
+- **input 也支持 dly**：导入的输入波形整体后移 dly 拍、前面补 0 后再进计算链；批量结果表、CSV、波形、VCD 和导出的 RM 包都按这个口径。
+- **RM 包**：`main/config.txt` 里同时写 `<输入名>_dly` 和 `<输出名>_dly`，导出的 RM 与界面口径一致。

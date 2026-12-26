@@ -128,6 +128,18 @@ def main():
         print("no input files in", input_dir)
         return
     nodes0 = GRAPH["nodes"]
+    # 输入时延：读文件后整体后移 dly 拍，前面补 0（和界面批处理里的 input dly 一致）。
+    for x in nodes0:
+        if x.get("type") == "input":
+            nm = x.get("name")
+            if nm in sigs:
+                try:
+                    dly = int(str(cfg.get(nm + "_dly", "0")).strip() or "0")
+                except Exception:
+                    dly = 0
+                if dly > 0:
+                    v = sigs[nm]
+                    sigs[nm] = (["0"] * dly + v)[:len(v)]
     outputs = [x for x in nodes0 if x.get("type") == "output"]
     out_data = {}
     for x in outputs:
@@ -209,13 +221,18 @@ def build_rm_package_zip(nodes, edges, signals=None):
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(root + "/main/rm.py", pkg)
         cfg_lines = []
+        in_names = []
         out_names = []
         for n in nodes:
+            if n.get("type") == "input" and n.get("name"):
+                nm = n.get("name")
+                if nm not in in_names:
+                    in_names.append(nm)
             if n.get("type") == "output":
                 nm = n.get("name") or ("out%s" % n.get("id"))
                 if nm not in out_names:
                     out_names.append(nm)
-        dly_names = {nm + "_dly" for nm in out_names}
+        dly_names = {nm + "_dly" for nm in in_names + out_names}
         for n in nodes:
             typ = n.get("type")
             nm = n.get("name")
@@ -225,6 +242,8 @@ def build_rm_package_zip(nodes, edges, signals=None):
                 if nm in dly_names:
                     continue
                 cfg_lines.append("%s:%s" % (nm, n.get("value", "0")))
+        for nm in in_names:
+            cfg_lines.append("%s_dly:%d" % (nm, _output_delay_from_nodes(nodes, nm)))
         for nm in out_names:
             cfg_lines.append("%s_dly:%d" % (nm, _output_delay_from_nodes(nodes, nm)))
         z.writestr(root + "/main/config.txt", "\n".join(cfg_lines) + ("\n" if cfg_lines else ""))

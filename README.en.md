@@ -80,7 +80,7 @@ bug starts there.
 
 | type | name | parameters | rule |
 |---|---|---|---|
-| `input` | input value | `w`, `signed`, `radix`(dec/hex/bin), `value`, `name` | no input port, OUT only |
+| `input` | input value | `w`, `signed`, `radix`(dec/hex/bin), `value`, `name` | no input port, OUT only. The node's "Delay" field (`<name>_dly` config) shifts imported samples by dly cycles, zero-padding the front |
 | `sat` | saturation | `w`, `signed`, `sym` | signed symmetric: ±(2^(w−1)−1); signed asymmetric: −2^(w−1)…2^(w−1)−1; unsigned: 0…2^w−1 |
 | `rnd` | rounding | `w`, `signed`, `shift`, `mode` | RNE / RNA / RTZ / RUF / RDF |
 | `twos` | two's complement | `w`, `signed`, `op` | `neg` negate (−raw mod 2^w) / `not` bitwise NOT |
@@ -97,7 +97,7 @@ bug starts there.
 | `cmp` | compare | `mode`(eq/ne/lt/le/gt/ge), `b` | inputs `a`, `b`; output 1-bit 0/1; `b` falls back to constant |
 | `mux` | multiplexer | `ch`(2..8), `w`, `signed` | inputs `sel`, `d0`…`d{ch-1}`; outputs the selected channel |
 | `if` | conditional | `w`, `signed` | inputs `cond` (non-zero = true), `then`, `else` |
-| `output` | output probe | `name` | passes its input through; delay via config node `<name>_dly` (cycles). Exported RM and the UI batch table / CSV / waveform / VCD shift it and zero-pad the front |
+| `output` | output probe | `name` | passes its input through; the node's "Delay" field (`<name>_dly` config) shifts the result by dly cycles and zero-pads the front. Applies to exported RM and the UI batch table / CSV / waveform / VCD |
 | `fsm` | state machine | `n`(2..16 states), `init`, `next`(comma-separated next states), `w` | inputs `cond0..cond{n-1}`: in state i, cond{i} non-zero → next[i], else stay. Advances cycle by cycle |
 
 Square and square root are **integer operations** with full-width results by default. To truncate, untick "Auto width" on the node (or set `"autoW": false` in the project JSON with `w`/`signed`). Auto width: `sqr` = 2 × input width; `sqrt` = ⌈w/2⌉ for unsigned input, ⌊w/2⌋ + 1 for signed input (signedness follows the input). `sqrt` returns only the integer part and does not add fractional bits; to take the square root of a Q-format value, first `shl` the radicand left by `2n` bits (`n` = number of fractional bits), then apply `sqrt`; the result keeps the same Q format.
@@ -174,8 +174,7 @@ PolarExpressRM/
 ```
 
 `main/config.txt`: one `name:value` per line — `cfg1:100` (config node value), `out1_dly:2` (delay in cycles for output `out1`).
-Run `python main/rm.py`: each input line is a cycle; outputs are written to `dbg/<name>.txt` (delayed by `dly`, zero-padded at the front).
-The same `<output>_dly` also applies to the UI batch table, CSV, waveform and VCD; the single-cycle canvas value stays combinational and the output node shows `dly = n`.
+Run `python main/rm.py`: each input line is a cycle; outputs are written to `dbg/<name>.txt`. `<input>_dly` shifts the input samples by dly cycles (zeros at the front) before evaluation; `<output>_dly` shifts the result likewise. The same configs apply to the UI batch table, CSV, waveform and VCD; the Delay field on input / output nodes edits that config node directly.
 
 ## Custom operator (pack)
 
@@ -214,3 +213,9 @@ Put a name in "Operator name" (e.g. `myfilter`) then click "Pack graph as operat
 - **UI applies `_dly`**: output delays now take effect in the batch table, CSV, waveform and VCD (zero-padded at the front), matching the exported RM package; the output node shows `dly = n`.
 - **RM package keeps configured delays**: `<output>_dly` set by a config node is written to `main/config.txt` instead of being overwritten by `_dly:0`.
 - **Sidebar categories**: Input / Output, Arithmetic, Fixed-point / Width, Bitwise / Shift, Control / State.
+
+## Recent (v1.3.2)
+
+- **Editable Delay on input / output nodes**: typing a value creates or updates the config node `<name>_dly` (renaming the node renames the config too) instead of only showing it.
+- **Input dly**: imported input samples are shifted by dly cycles (zero-padded at the front) before evaluation; batch table, CSV, waveform, VCD and the exported RM package all follow this rule.
+- **RM package**: `main/config.txt` writes both `<input>_dly` and `<output>_dly`, matching the UI.
