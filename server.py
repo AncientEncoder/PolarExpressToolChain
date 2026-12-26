@@ -184,6 +184,22 @@ def build_rm_package(nodes, edges):
     return head + PKG_MAIN_CODE
 
 
+def _output_delay_from_nodes(nodes, nm):
+    """从名为 <输出名>_dly 的 config 节点取时延（十进制，负数/乱填按 0；同 UI 口径）。"""
+    dly = 0
+    for x in nodes:
+        if x.get("type") != "config":
+            continue
+        cname = x.get("name") or ("cfg%s" % x.get("id"))
+        if cname != nm + "_dly":
+            continue
+        try:
+            dly = int(str(x.get("value", "0")).strip() or "0")
+        except Exception:  # noqa: BLE001
+            dly = 0
+    return max(0, dly)
+
+
 def build_rm_package_zip(nodes, edges, signals=None):
     import io as _io
     import zipfile
@@ -193,15 +209,24 @@ def build_rm_package_zip(nodes, edges, signals=None):
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(root + "/main/rm.py", pkg)
         cfg_lines = []
+        out_names = []
+        for n in nodes:
+            if n.get("type") == "output":
+                nm = n.get("name") or ("out%s" % n.get("id"))
+                if nm not in out_names:
+                    out_names.append(nm)
+        dly_names = {nm + "_dly" for nm in out_names}
         for n in nodes:
             typ = n.get("type")
             nm = n.get("name")
             if not nm:
                 nm = ("out" if typ == "output" else "cfg") + str(n.get("id"))
             if typ == "config":
+                if nm in dly_names:
+                    continue
                 cfg_lines.append("%s:%s" % (nm, n.get("value", "0")))
-            elif typ == "output":
-                cfg_lines.append("%s_dly:0" % nm)
+        for nm in out_names:
+            cfg_lines.append("%s_dly:%d" % (nm, _output_delay_from_nodes(nodes, nm)))
         z.writestr(root + "/main/config.txt", "\n".join(cfg_lines) + ("\n" if cfg_lines else ""))
         wrote = False
         if isinstance(signals, dict):

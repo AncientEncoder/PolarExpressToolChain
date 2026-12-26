@@ -97,7 +97,7 @@ bug starts there.
 | `cmp` | compare | `mode`(eq/ne/lt/le/gt/ge), `b` | inputs `a`, `b`; output 1-bit 0/1; `b` falls back to constant |
 | `mux` | multiplexer | `ch`(2..8), `w`, `signed` | inputs `sel`, `d0`…`d{ch-1}`; outputs the selected channel |
 | `if` | conditional | `w`, `signed` | inputs `cond` (non-zero = true), `then`, `else` |
-| `output` | output probe | `name` | passes its input through; exported RM writes `dbg/<name>.txt`, delay via `<name>_dly` in config |
+| `output` | output probe | `name` | passes its input through; delay via config node `<name>_dly` (cycles). Exported RM and the UI batch table / CSV / waveform / VCD shift it and zero-pad the front |
 | `fsm` | state machine | `n`(2..16 states), `init`, `next`(comma-separated next states), `w` | inputs `cond0..cond{n-1}`: in state i, cond{i} non-zero → next[i], else stay. Advances cycle by cycle |
 
 Square and square root are **integer operations** with full-width results by default. To truncate, untick "Auto width" on the node (or set `"autoW": false` in the project JSON with `w`/`signed`). Auto width: `sqr` = 2 × input width; `sqrt` = ⌈w/2⌉ for unsigned input, ⌊w/2⌋ + 1 for signed input (signedness follows the input). `sqrt` returns only the integer part and does not add fractional bits; to take the square root of a Q-format value, first `shl` the radicand left by `2n` bits (`n` = number of fractional bits), then apply `sqrt`; the result keeps the same Q format.
@@ -175,10 +175,11 @@ PolarExpressRM/
 
 `main/config.txt`: one `name:value` per line — `cfg1:100` (config node value), `out1_dly:2` (delay in cycles for output `out1`).
 Run `python main/rm.py`: each input line is a cycle; outputs are written to `dbg/<name>.txt` (delayed by `dly`, zero-padded at the front).
+The same `<output>_dly` also applies to the UI batch table, CSV, waveform and VCD; the single-cycle canvas value stays combinational and the output node shows `dly = n`.
 
 ## Custom operator (pack)
 
-The sidebar is grouped into collapsible sections: Base operators / Custom operators / Project · batch.
+The sidebar operators are grouped into collapsible sections: Input / Output, Arithmetic, Fixed-point / Width, Bitwise / Shift, Control / State — plus Custom operators / Project · batch.
 Put a name in "Operator name" (e.g. `myfilter`) then click "Pack graph as operator".
 
 - Needs exactly one `output` node (the operator's output); every `input` node becomes an input port (port name = input name). `config` nodes stay inside as constants.
@@ -206,3 +207,10 @@ Put a name in "Operator name" (e.g. `myfilter`) then click "Pack graph as operat
 - **Export PNG** (rendered by html2canvas, cropped to the nodes' bounding box) and **Share link** (`#g=…` restores the graph on open).
 - **Template library**: 5 built-in templates (round chain / FSM / MUX+IF / split / sqr→sqrt) + "Save graph as template".
 - **AI text input**: paste a spec text instead of an image.
+
+## Recent (v1.3.1)
+
+- **Multi-input nodes grow vertically**: mux gets taller as channels increase so ports no longer overlap (also fsm and custom-operator inputs).
+- **UI applies `_dly`**: output delays now take effect in the batch table, CSV, waveform and VCD (zero-padded at the front), matching the exported RM package; the output node shows `dly = n`.
+- **RM package keeps configured delays**: `<output>_dly` set by a config node is written to `main/config.txt` instead of being overwritten by `_dly:0`.
+- **Sidebar categories**: Input / Output, Arithmetic, Fixed-point / Width, Bitwise / Shift, Control / State.
