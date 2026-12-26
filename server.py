@@ -117,6 +117,8 @@ def main():
     input_dir = os.path.join(base, "input")
     dbg_dir = os.path.join(base, "dbg")
     cfg = _load_cfg(os.path.join(base, "main", "config.txt"))
+    pad_start = "1" if str(cfg.get("pad_start", "0")).strip() == "1" else "0"
+    pad_end = "1" if str(cfg.get("pad_end", "0")).strip() == "1" else "0"
     sigs = {}
     if os.path.isdir(input_dir):
         for fn in sorted(os.listdir(input_dir)):
@@ -128,18 +130,21 @@ def main():
         print("no input files in", input_dir)
         return
     nodes0 = GRAPH["nodes"]
-    # 输入时延：读文件后整体后移 dly 拍，前面补 0（和界面批处理里的 input dly 一致）。
+    # 输入：先把短文件末尾按 pad_end 补到总拍数 n，再按 dly 后移、前面按 pad_start 补 0/1。
     for x in nodes0:
         if x.get("type") == "input":
             nm = x.get("name")
             if nm in sigs:
+                v = sigs[nm]
+                if len(v) < n:
+                    v = v + [pad_end] * (n - len(v))
                 try:
                     dly = int(str(cfg.get(nm + "_dly", "0")).strip() or "0")
                 except Exception:
                     dly = 0
                 if dly > 0:
-                    v = sigs[nm]
-                    sigs[nm] = (["0"] * dly + v)[:len(v)]
+                    v = ([pad_start] * dly + v)[:n]
+                sigs[nm] = v[:n]
     outputs = [x for x in nodes0 if x.get("type") == "output"]
     out_data = {}
     for x in outputs:
@@ -154,7 +159,7 @@ def main():
                 nm = "cfg%s" % x.get("id")
             if x.get("type") == "input" and nm in sigs:
                 v = sigs[nm]
-                x["value"] = v[k] if k < len(v) else v[-1]
+                x["value"] = v[k] if k < len(v) else pad_end
             elif x.get("type") == "config" and nm in cfg:
                 x["value"] = cfg[nm]
         res = eval_graph(ns, GRAPH["edges"], st)
@@ -178,7 +183,7 @@ def main():
         if dly < 0:
             dly = 0
         if dly > 0:
-            vals = (["0"] * dly + vals)[:len(vals)]
+            vals = ([pad_start] * dly + vals)[:len(vals)]
         with open(os.path.join(dbg_dir, nm + ".txt"), "w", encoding="utf-8") as f:
             f.write("\n".join(vals) + ("\n" if vals else ""))
         print("%s: %d values (dly=%d) -> dbg/%s.txt" % (nm, len(vals), dly, nm))
@@ -212,7 +217,7 @@ def _output_delay_from_nodes(nodes, nm):
     return max(0, dly)
 
 
-def build_rm_package_zip(nodes, edges, signals=None):
+def build_rm_package_zip(nodes, edges, signals=None, pads=None):
     import io as _io
     import zipfile
     pkg = build_rm_package(nodes, edges)
@@ -220,7 +225,10 @@ def build_rm_package_zip(nodes, edges, signals=None):
     buf = _io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(root + "/main/rm.py", pkg)
-        cfg_lines = []
+        pads = pads if isinstance(pads, dict) else {}
+        pad_start = "1" if str(pads.get("start", "0")).strip() == "1" else "0"
+        pad_end = "1" if str(pads.get("end", "0")).strip() == "1" else "0"
+        cfg_lines = ["pad_start:%s" % pad_start, "pad_end:%s" % pad_end]
         in_names = []
         out_names = []
         for n in nodes:
@@ -277,7 +285,7 @@ def build_rm_package_zip(nodes, edges, signals=None):
                    "\n"
                    "layout:\n"
                    "  main/rm.py         the RM\n"
-                   "  main/config.txt    <name>:<value> for config nodes, <output name>_dly:<n> for output delay\n"
+                   "  main/config.txt    <name>:<value> for config nodes; <input/output>_dly:<n> for delay; pad_start/pad_end:0|1 for fill bits\n"
                    "  input/<sig>.txt    one file per input signal, one value per line\n"
                    "  dbg/<out>.txt      output signals (written by running the RM)\n"
                    "\n"
@@ -372,7 +380,7 @@ class Handler(SimpleHTTPRequestHandler):
             elif path == "/api/eval-batch":
                 payload = eval_worker({"nodes": body.get("nodes", []), "edges": body.get("edges", []), "rows": body.get("rows", [])})
             elif path == "/api/export-rm-package":
-                payload = build_rm_package_zip(body.get("nodes", []), body.get("edges", []), body.get("signals") or {})
+                payload = build_rm_package_zip(body.get("nodes", []), body.get("edges", []), body.get("signals") or {}, body.get("pads") or {})
                 ctype = "application/zip"
             else:
                 # 算子只留在 Python（engine.py + ops/）—— 交给常驻 worker 算；改完算子文件会自动重启 worker

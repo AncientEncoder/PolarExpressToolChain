@@ -173,8 +173,8 @@ PolarExpressRM/
   dbg/<output>.txt     created by running; one file per output node
 ```
 
-`main/config.txt`: one `name:value` per line — `cfg1:100` (config node value), `out1_dly:2` (delay in cycles for output `out1`).
-Run `python main/rm.py`: each input line is a cycle; outputs are written to `dbg/<name>.txt`. `<input>_dly` shifts the input samples by dly cycles (zeros at the front) before evaluation; `<output>_dly` shifts the result likewise. The same configs apply to the UI batch table, CSV, waveform and VCD; the Delay field on input / output nodes edits that config node directly.
+`main/config.txt`: one `name:value` per line — `cfg1:100` (config node value), `out1_dly:2` (delay in cycles for output `out1`), `pad_start:0` (head fill for delay cycles), `pad_end:0` (tail fill after a shorter input file ends).
+Run `python main/rm.py`: each input line is a cycle; outputs are written to `dbg/<name>.txt`. `<input>_dly` shifts the input samples by dly cycles (filled with `pad_start`) before evaluation; `<output>_dly` shifts the result likewise. A short input file is tail-filled with `pad_end` (no longer holding the last sample); inputs without a file keep their canvas `value` for all cycles. The same configs apply to the UI batch table, CSV, waveform and VCD; the Delay field on input / output nodes edits that config node directly.
 
 ## Custom operator (pack)
 
@@ -219,3 +219,9 @@ Put a name in "Operator name" (e.g. `myfilter`) then click "Pack graph as operat
 - **Editable Delay on input / output nodes**: typing a value creates or updates the config node `<name>_dly` (renaming the node renames the config too) instead of only showing it.
 - **Input dly**: imported input samples are shifted by dly cycles (zero-padded at the front) before evaluation; batch table, CSV, waveform, VCD and the exported RM package all follow this rule.
 - **RM package**: `main/config.txt` writes both `<input>_dly` and `<output>_dly`, matching the UI.
+
+## Recent (v1.3.3)
+
+- **Project-level Head pad / Tail pad**: choose 0 or 1 in the "Project / batch" sidebar group; saved in project files, carried by share links, and restored by undo/redo.
+- **Head pad** fills the leading delay cycles of input/output `_dly`; **Tail pad** fills the end of a short input file (UI table, CSV, waveform, VCD and the exported RM package all agree) instead of falling back to another value.
+- **Inputs without a file** still use the canvas `value` for every cycle; the RM package stores the project settings as `pad_start` / `pad_end` in `main/config.txt`.

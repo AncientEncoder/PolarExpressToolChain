@@ -254,9 +254,11 @@ PolarExpressRM/
 ```
 cfg1:100        # config 节点的值（一直生效）
 out1_dly:2      # 输出节点 out1 的时延（拍）
+pad_start:0     # 工程级「开头补」：input/output dly 前 dly 拍补 0 或 1
+pad_end:0       # 工程级「末尾补」：短输入文件末尾补 0 或 1
 ```
 
-运行 `python main/rm.py`：读 input 的每一行作为一拍，按 config 覆盖 config 节点，算完把每个 output 节点的值写到 `dbg/<输出名>.txt`（一行一拍）。`<输入名>_dly` 表示输入波形整体后移 dly 拍、前面补 0 后再进计算链；`<输出名>_dly` 表示输出结果整体后移 dly 拍、前面补 0。界面里同样的 `<名字>_dly` 也会作用在批量结果、CSV、波形和 VCD 上；画布上的单拍值仍是组合直通，input / output 节点的「延迟」输入框直接改这个 config 节点。
+运行 `python main/rm.py`：读 input 的每一行作为一拍，按 config 覆盖 config 节点，算完把每个 output 节点的值写到 `dbg/<输出名>.txt`（一行一拍）。`<输入名>_dly` 表示输入波形整体后移 dly 拍、前面按 `pad_start` 补 0/1 后再进计算链；`<输出名>_dly` 表示输出结果整体后移 dly 拍、前面按 `pad_start` 补 0/1。输入文件短于总拍数时，末尾按 `pad_end` 补 0/1（不再保持最后采样）；没导文件的 input 整段用画布 value。界面里同样的 `<名字>_dly` 也会作用在批量结果、CSV、波形和 VCD 上；画布上的单拍值仍是组合直通，input / output 节点的「延迟」输入框直接改这个 config 节点。
 
 ## 自定义算子（打包）
 
@@ -301,3 +303,9 @@ out1_dly:2      # 输出节点 out1 的时延（拍）
 - **input / output 节点上直接配「延迟」**：填拍数会自动创建或更新同名 config 节点 `<名字>_dly`（改节点名也会带着该 config 一起改），不再只是显示。
 - **input 也支持 dly**：导入的输入波形整体后移 dly 拍、前面补 0 后再进计算链；批量结果表、CSV、波形、VCD 和导出的 RM 包都按这个口径。
 - **RM 包**：`main/config.txt` 里同时写 `<输入名>_dly` 和 `<输出名>_dly`，导出的 RM 与界面口径一致。
+
+## 最近新增（v1.3.3）
+
+- **工程级「开头补 / 末尾补」**：侧栏「工程 / 批量」里选 0 或 1，随工程文件保存、分享链接带上、撤销/重做也会恢复。
+- **开头补** 用在 input / output 的 dly 前 dly 拍；**末尾补** 用在短输入文件结束后（界面表、CSV、波形、VCD 和导出 RM 包统一），不再回落到别的值。
+- **没导文件的 input** 仍整段用画布上的 `value` 当常量；RM 包的 `main/config.txt` 用 `pad_start` / `pad_end` 两项保存工程设置。
