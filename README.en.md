@@ -225,3 +225,7 @@ Put a name in "Operator name" (e.g. `myfilter`) then click "Pack graph as operat
 - **Project-level Head pad / Tail pad**: choose 0 or 1 in the "Project / batch" sidebar group; saved in project files, carried by share links, and restored by undo/redo.
 - **Head pad** fills the leading delay cycles of input/output `_dly`; **Tail pad** fills the end of a short input file (UI table, CSV, waveform, VCD and the exported RM package all agree) instead of falling back to another value.
 - **Inputs without a file** still use the canvas `value` for every cycle; the RM package stores the project settings as `pad_start` / `pad_end` in `main/config.txt`.
+
+## Recent (v1.3.4)
+
+- **Readable waveform**: with many cycles (previously over ~34) cells were squeezed below 22px and multi-bit signals stopped showing values at all. Cells are now at least 34px wide (horizontal scroll when needed) and values are always drawn; long values are ellipsized with the full value on hover; row labels auto-size to the longest signal name.
